@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAP Brain — Solved problems by project</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="styles.css?v=202611272343">
+</head>
+<body>
+<!-- Sign-in screen (Google Drive mode) -->
+<div id="signin" class="signin" hidden>
+  <div class="signin-card">
+    <img src="icon.png" alt="" width="64" height="64">
+    <h1>SAP Brain</h1>
+    <p>Your solved SAP problems, transactions and tables, saved in your own Google Drive.</p>
+    <button class="btn primary big" id="signinBtn" disabled>Sign in with Google</button>
+    <p id="signinStatus" class="signin-status"></p>
+    <p class="signin-note">Your notes are stored as text files in a “SAP Brain” folder in your Google Drive.
+      This app can only see the files it created, never the rest of your Drive.</p>
+  </div>
+</div>
+
+<div id="reconnectBar" class="reconnect" hidden>
+  <span>Not connected to Google Drive. Your changes are kept here until you reconnect.</span>
+  <button class="btn small" id="reconnectBtn">Reconnect</button>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">S</div>
+      <div>
+        <div class="brand-name">SAP Brain</div>
+        <div class="brand-sub">Solved problems by project</div>
+      </div>
+    </div>
+
+    <nav>
+      <div class="nav-label">Projects</div>
+      <ul id="projectList" class="filter-list projects"></ul>
+      <button class="btn ghost small add-project" id="addProjectBtn">+ Add project</button>
+
+      <div class="nav-label">Module <span class="nav-hint">(problems)</span></div>
+      <ul id="moduleFilter" class="filter-list"></ul>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button class="btn ghost small" id="exportBtn">Export backup</button>
+      <label class="btn ghost small">Import<input type="file" id="importInput" accept=".json" hidden></label>
+      <button class="btn ghost small" id="resetBtn" title="Replace everything with the sample data">Reset</button>
+      <button class="btn ghost small drive-only" id="reloadBtn" title="Load changes made on another computer">↻ Reload</button>
+      <button class="btn ghost small drive-only" id="signoutBtn">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="project-head">
+      <div class="project-pills" id="projectPills" aria-label="Projects"></div>
+      <div class="project-title">
+        <h1 id="projectName"></h1>
+        <button class="btn ghost small" id="editProjectBtn">Rename</button>
+        <span id="syncStatus" class="sync"></span>
+      </div>
+      <p id="projectDesc" class="project-desc"></p>
+      <div class="tabs" role="tablist">
+        <button class="tab" data-tab="problems" role="tab">Solved problems <span id="countProblems" class="tab-count"></span></button>
+        <button class="tab" data-tab="refs" role="tab">Transactions &amp; tables <span id="countRefs" class="tab-count"></span></button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <input id="search" type="search" autocomplete="off">
+        <kbd class="search-kbd">/</kbd>
+      </div>
+      <div id="refKindFilter" class="seg" hidden>
+        <button data-kind="">All</button>
+        <button data-kind="tcode">Transactions</button>
+        <button data-kind="table">Tables</button>
+      </div>
+      <button class="btn primary" id="newBtn">+ New <kbd>N</kbd></button>
+    </div>
+
+    <!-- Problems view -->
+    <div class="content" id="problemsView">
+      <section class="list-pane">
+        <div class="list-head" id="resultCount"></div>
+        <ul id="list" class="entry-list"></ul>
+      </section>
+      <section class="detail-pane" id="detail"></section>
+    </div>
+
+    <!-- Transactions & tables view -->
+    <div class="refs-view" id="refsView" hidden>
+      <div class="list-head" id="refCount"></div>
+      <table class="ref-table">
+        <thead>
+          <tr><th style="width:120px">Type</th><th style="width:190px">Code</th><th>What it's for</th><th>My notes</th><th style="width:110px">Used in</th></tr>
+        </thead>
+        <tbody id="refRows"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<!-- Problem editor -->
+<dialog id="problemDlg">
+  <form id="problemForm" method="dialog">
+    <header class="dlg-head">
+      <h2 id="problemDlgTitle">New problem</h2>
+      <button type="button" class="btn ghost small" data-close>Close</button>
+    </header>
+    <div class="dlg-body">
+      <label>Title
+        <input name="title" required placeholder="Short summary you'd search for later">
+      </label>
+      <div class="row">
+        <label>Modules <small>comma-separated</small>
+          <input name="modules" placeholder="SD, FI">
+        </label>
+        <label>Keywords / tags
+          <input name="tags" placeholder="month-end, account determination">
+        </label>
+      </div>
+      <div class="row">
+        <label>Transactions used
+          <input name="tcodes" placeholder="VF02, VKOA">
+        </label>
+        <label>Tables used
+          <input name="tables" placeholder="VBRK, BKPF">
+        </label>
+      </div>
+      <label>Problem / error message
+        <textarea name="problem" rows="3"></textarea>
+      </label>
+      <label>Root cause
+        <textarea name="cause" rows="2"></textarea>
+      </label>
+      <label>How I solved it <small>one step per line</small>
+        <textarea name="solution" rows="5"></textarea>
+      </label>
+      <label>Notes
+        <textarea name="notes" rows="2"></textarea>
+      </label>
+      <label>Code / query <small>optional</small>
+        <textarea name="code" rows="4" class="mono" spellcheck="false"></textarea>
+      </label>
+      <p class="hint">New transactions and tables are added to this project's “Transactions &amp; tables” list automatically, so you can describe them there.</p>
+    </div>
+    <footer class="dlg-foot">
+      <button type="button" class="btn danger ghost" data-delete>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save <kbd>⌘↵</kbd></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Transaction / table editor -->
+<dialog id="refDlg" class="small-dlg">
+  <form id="refForm" method="dialog">
+    <header class="dlg-head">
+      <h2 id="refDlgTitle">New transaction or table</h2>
+      <button type="button" class="btn ghost small" data-close>Close</button>
+    </header>
+    <div class="dlg-body">
+      <div class="row">
+        <label>Type
+          <select name="kind">
+            <option value="tcode">Transaction</option>
+            <option value="table">Table</option>
+          </select>
+        </label>
+        <label>Code
+          <input name="code" required placeholder="VKOA / VBRK" class="mono">
+        </label>
+      </div>
+      <label>What it's for
+        <input name="description" placeholder="Revenue account determination">
+      </label>
+      <label>My notes <small>key fields, tips, gotchas</small>
+        <textarea name="notes" rows="4"></textarea>
+      </label>
+    </div>
+    <footer class="dlg-foot">
+      <button type="button" class="btn danger ghost" data-delete>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Project editor -->
+<dialog id="projectDlg" class="small-dlg">
+  <form id="projectForm" method="dialog">
+    <header class="dlg-head">
+      <h2 id="projectDlgTitle">Project</h2>
+      <button type="button" class="btn ghost small" data-close>Close</button>
+    </header>
+    <div class="dlg-body">
+      <label>Project name
+        <input name="name" required placeholder="e.g. Client A – SD support">
+      </label>
+      <label>Description <small>optional</small>
+        <input name="description" placeholder="System, scope, period…">
+      </label>
+    </div>
+    <footer class="dlg-foot">
+      <button type="button" class="btn danger ghost" data-delete>Delete project</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </footer>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="config.js?v=202611272343"></script>
+<script src="seed.js?v=202611272343"></script>
+<script src="markdown.js?v=202611272343"></script>
+<script src="drive.js?v=202611272343"></script>
+<script src="app.js?v=202611272343"></script>
+</body>
+</html>
