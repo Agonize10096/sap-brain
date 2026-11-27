@@ -330,3 +330,12 @@ dialog.small-dlg { width: min(520px, 94vw); }
 body { display: flex; flex-direction: column; height: 100vh; }
 .app { flex: 1; height: auto; min-height: 0; }
 .reconnect { position: static; flex-shrink: 0; }
+
+/* ---------- How-to guides ---------- */
+.guides-view .tabs, .guides-view #editProjectBtn { display: none; }
+.guides-view .project-desc { margin-bottom: 14px; }
+.section.steps { border-left: 3px solid var(--accent); }
+.guide-links { margin-bottom: 12px; }
+.guide-links a, .related a.guide-link { display: block; color: var(--accent); cursor: pointer; padding: 3px 0; text-decoration: none; }
+.guide-links a:hover { text-decoration: underline; }
+.related .proj { color: var(--muted); font-size: 12px; margin-left: 6px; }

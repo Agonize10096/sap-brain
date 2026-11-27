@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611272343">
+<link rel="stylesheet" href="styles.css?v=202611280024">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -41,7 +41,12 @@
       <ul id="projectList" class="filter-list projects"></ul>
       <button class="btn ghost small add-project" id="addProjectBtn">+ Add project</button>
 
-      <div class="nav-label">Module <span class="nav-hint">(problems)</span></div>
+      <div class="nav-label">Not tied to a project</div>
+      <ul class="filter-list projects">
+        <li id="guidesNav"><span class="pname">📘 How-to guides</span><span class="count" id="guidesCount"></span></li>
+      </ul>
+
+      <div class="nav-label">Module</div>
       <ul id="moduleFilter" class="filter-list"></ul>
     </nav>
 
@@ -157,6 +162,55 @@
   </form>
 </dialog>
 
+<!-- How-to guide editor -->
+<dialog id="guideDlg">
+  <form id="guideForm" method="dialog">
+    <header class="dlg-head">
+      <h2 id="guideDlgTitle">New how-to guide</h2>
+      <button type="button" class="btn ghost small" data-close>Close</button>
+    </header>
+    <div class="dlg-body">
+      <label>Title
+        <input name="title" required placeholder="e.g. Schedule a background job">
+      </label>
+      <div class="row">
+        <label>Modules <small>comma-separated</small>
+          <input name="modules" placeholder="BC, SD">
+        </label>
+        <label>Keywords / tags
+          <input name="tags" placeholder="job, batch">
+        </label>
+      </div>
+      <div class="row">
+        <label>Transactions
+          <input name="tcodes" placeholder="SM36, SM37">
+        </label>
+        <label>Tables
+          <input name="tables" placeholder="TBTCO">
+        </label>
+      </div>
+      <label>When to use it <small>optional</small>
+        <textarea name="purpose" rows="2"></textarea>
+      </label>
+      <label>Steps <small>one step per line</small>
+        <textarea name="steps" rows="7"></textarea>
+      </label>
+      <label>Notes / tips
+        <textarea name="notes" rows="3"></textarea>
+      </label>
+      <label>Code / query <small>optional</small>
+        <textarea name="code" rows="4" class="mono" spellcheck="false"></textarea>
+      </label>
+    </div>
+    <footer class="dlg-foot">
+      <button type="button" class="btn danger ghost" data-delete>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save <kbd>⌘↵</kbd></button>
+    </footer>
+  </form>
+</dialog>
+
 <!-- Transaction / table editor -->
 <dialog id="refDlg" class="small-dlg">
   <form id="refForm" method="dialog">
@@ -218,10 +272,10 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="config.js?v=202611272343"></script>
-<script src="seed.js?v=202611272343"></script>
-<script src="markdown.js?v=202611272343"></script>
-<script src="drive.js?v=202611272343"></script>
-<script src="app.js?v=202611272343"></script>
+<script src="config.js?v=202611280024"></script>
+<script src="seed.js?v=202611280024"></script>
+<script src="markdown.js?v=202611280024"></script>
+<script src="drive.js?v=202611280024"></script>
+<script src="app.js?v=202611280024"></script>
 </body>
 </html>

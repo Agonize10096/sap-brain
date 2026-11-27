@@ -3,6 +3,7 @@
 window.SapMarkdown = (() => {
   "use strict";
 
+  // [field, heading in the file]. Fields listed in STEP_FIELDS are written as numbered steps.
   const SECTIONS = [
     ["problem", "Problem"],
     ["cause", "Root cause"],
@@ -10,6 +11,13 @@ window.SapMarkdown = (() => {
     ["notes", "Notes"],
     ["code", "Code"],
   ];
+  const GUIDE_SECTIONS = [
+    ["purpose", "When to use"],
+    ["steps", "Steps"],
+    ["notes", "Notes"],
+    ["code", "Code"],
+  ];
+  const STEP_FIELDS = ["solution", "steps"];
   const LIST_KEYS = ["modules", "tcodes", "tables", "tags"];
 
   const oneLine = (s) => String(s || "").replace(/\s*\n\s*/g, " ").trim();
@@ -18,7 +26,12 @@ window.SapMarkdown = (() => {
   // A content line starting with "## " would look like a new section, so indent it by one space.
   const guard = (text) => String(text || "").split("\n").map((l) => (/^#{1,6} /.test(l) ? " " + l : l)).join("\n");
 
-  function problemToMarkdown(q) {
+  function problemToMarkdown(q) { return docToMarkdown(q, SECTIONS); }
+  function guideToMarkdown(g) { return docToMarkdown(g, GUIDE_SECTIONS); }
+  function problemFromMarkdown(text) { return docFromMarkdown(text, SECTIONS); }
+  function guideFromMarkdown(text) { return docFromMarkdown(text, GUIDE_SECTIONS); }
+
+  function docToMarkdown(q, sections) {
     const fm = [
       "---",
       `title: ${oneLine(q.title)}`,
@@ -31,11 +44,11 @@ window.SapMarkdown = (() => {
       "",
     ];
     const body = [];
-    for (const [key, heading] of SECTIONS) {
+    for (const [key, heading] of sections) {
       const val = String(q[key] || "").replace(/\s+$/, "");
       if (!val.trim()) continue;
       body.push(`## ${heading}`, "");
-      if (key === "solution") {
+      if (STEP_FIELDS.includes(key)) {
         const steps = val.split("\n").map((l) => l.trim()).filter(Boolean);
         body.push(steps.length > 1 ? steps.map((l, i) => `${i + 1}. ${l}`).join("\n") : guard(val));
       } else if (key === "code") {
@@ -61,12 +74,12 @@ window.SapMarkdown = (() => {
     return { meta, body: text.slice(m[0].length) };
   }
 
-  function problemFromMarkdown(text) {
+  function docFromMarkdown(text, sections) {
     const { meta, body } = parseFrontMatter(String(text || "").replace(/\r\n/g, "\n"));
     const q = { title: meta.title || "", created: meta.created || "", updated: meta.updated || "" };
     for (const k of LIST_KEYS) q[k] = list(meta[k]);
 
-    const byHeading = Object.fromEntries(SECTIONS.map(([k, h]) => [h.toLowerCase(), k]));
+    const byHeading = Object.fromEntries(sections.map(([k, h]) => [h.toLowerCase(), k]));
     let current = null;
     const buf = {};
     for (const line of body.split("\n")) {
@@ -81,7 +94,7 @@ window.SapMarkdown = (() => {
       }
       if (current) buf[current].push(line.replace(/^ (#{1,6} )/, "$1"));
     }
-    for (const [key] of SECTIONS) {
+    for (const [key] of sections) {
       let ls = buf[key] || [];
       if (key === "code") {
         const start = ls.findIndex((l) => /^(`{3,}|~{3,})/.test(l));
@@ -92,8 +105,8 @@ window.SapMarkdown = (() => {
           ls = end > start ? ls.slice(start + 1, end) : ls.slice(start + 1);
         }
         q.code = ls.join("\n").replace(/^\n+|\s+$/g, "");
-      } else if (key === "solution") {
-        q.solution = ls.map((l) => l.replace(/^\s*\d+[.)]\s+/, "")).join("\n").trim();
+      } else if (STEP_FIELDS.includes(key)) {
+        q[key] = ls.map((l) => l.replace(/^\s*\d+[.)]\s+/, "")).join("\n").trim();
       } else {
         q[key] = ls.join("\n").trim();
       }
@@ -153,5 +166,5 @@ window.SapMarkdown = (() => {
     return `${q.created || ""} ${safe || "untitled"}.md`.trim();
   }
 
-  return { problemToMarkdown, problemFromMarkdown, refsToMarkdown, refsFromMarkdown, projectToMarkdown, projectFromMarkdown, fileName };
+  return { problemToMarkdown, problemFromMarkdown, guideToMarkdown, guideFromMarkdown, refsToMarkdown, refsFromMarkdown, projectToMarkdown, projectFromMarkdown, fileName };
 })();

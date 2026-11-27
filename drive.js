@@ -224,6 +224,13 @@ window.SapDrive = (() => {
       return p;
     });
 
+    // How-to guides: one folder next to the projects, not tied to any project.
+    const guidesFolder = (byParent.get(root.id) || []).find((f) => kindOf(f) === "guides");
+    const guides = [];
+    for (const f of guidesFolder ? (byParent.get(guidesFolder.id) || []).filter((x) => kindOf(x) === "guide") : []) {
+      jobs.push({ file: f, apply: (t) => { guides.push({ ...SapMarkdown.guideFromMarkdown(t), driveId: f.id }); } });
+    }
+
     let done = 0;
     await pool(jobs, 6, async (j) => {
       j.apply(await download(j.file));
@@ -236,7 +243,7 @@ window.SapDrive = (() => {
     for (const id of Object.keys(cache)) if (!alive.has(id)) delete cache[id];
     saveCache();
 
-    return { rootId: root.id, firstRun, projects };
+    return { rootId: root.id, guidesId: guidesFolder?.id || null, firstRun, projects, guides };
   }
 
   async function saveProject(rootId, p) {
@@ -268,7 +275,17 @@ window.SapDrive = (() => {
     else await updateFile(q.driveId, name, md);
   }
 
+  // meta = { rootId, guidesId }; the guides folder is created on first use.
+  async function saveGuide(meta, g) {
+    if (!meta.guidesId) meta.guidesId = (await createFolder("How-to guides", meta.rootId, "guides")).id;
+    const md = SapMarkdown.guideToMarkdown(g);
+    const name = SapMarkdown.fileName(g);
+    if (!g.driveId) g.driveId = (await createFile(name, meta.guidesId, "guide", md)).id;
+    else await updateFile(g.driveId, name, md);
+  }
+
   return {
+    saveGuide,
     init, signIn, signOut, hasToken, loadAll, saveProject, saveRefs, saveProblem, trash, AuthError,
   };
 })();

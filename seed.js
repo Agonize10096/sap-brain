@@ -139,6 +139,36 @@
     }));
   };
 
+  // How-to guides: not tied to a project. The first one is also created in Google Drive on first use.
+  const GUIDES = [
+    {
+      id: "g1",
+      title: "Schedule a background job",
+      modules: ["BC"],
+      tcodes: ["SM36", "SM37"],
+      tables: ["TBTCO"],
+      tags: ["job", "batch", "background", "basis"],
+      purpose: "Run a report automatically, e.g. every night or every month, without anyone starting it.",
+      steps: "SM36: enter a job name and job class (C = normal priority)\nStep: enter the ABAP program and its variant (create the variant first in SE38 if needed)\nStart condition: Date/Time or Immediate; tick \"Periodic job\" and set the period if it should repeat\nSave the job\nSM37: check the job status is \"Released\" (or \"Finished\" after it ran) and read the job log",
+      notes: "To run under another user (e.g. a system user), enter it in the step under \"User\".\nJob overview data is in table TBTCO.",
+      code: "",
+      created: "2025-02-10", updated: "2025-02-10",
+    },
+    {
+      id: "g2",
+      title: "Find out who changed a master data field",
+      modules: ["SD", "MM", "FI"],
+      tcodes: ["SE16N", "XD04", "MM04"],
+      tables: ["CDHDR", "CDPOS"],
+      tags: ["change documents", "audit", "who changed"],
+      purpose: "A field on a customer, vendor or material changed and you need to know who changed it and when.",
+      steps: "Easiest: use the object's own \"Display changes\" (e.g. MM04 for materials, BP → Changes for business partners)\nIf that's not enough: SE16N on CDHDR with OBJECTCLAS (e.g. MATERIAL, DEBI) and OBJECTID (the key)\nNote CHANGENR, USERNAME, UDATE\nSE16N on CDPOS with the same OBJECTCLAS, OBJECTID and CHANGENR to see the field (FNAME), old value and new value",
+      notes: "Only fields with the change-document flag in their data element are logged.",
+      code: "",
+      created: "2025-06-03", updated: "2025-06-03",
+    },
+  ];
+
   window.SEED_DATA = {
     projects: [
       {
@@ -156,5 +186,6 @@
         refs: refsFor(p2Problems, ["SE16N", "ACDOCA"]),
       },
     ],
+    guides: GUIDES,
   };
 })();
