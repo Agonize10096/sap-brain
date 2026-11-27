@@ -243,7 +243,8 @@ window.SapDrive = (() => {
     for (const id of Object.keys(cache)) if (!alive.has(id)) delete cache[id];
     saveCache();
 
-    return { rootId: root.id, guidesId: guidesFolder?.id || null, firstRun, projects, guides };
+    const imagesFolder = (byParent.get(root.id) || []).find((f) => kindOf(f) === "images");
+    return { rootId: root.id, guidesId: guidesFolder?.id || null, imagesId: imagesFolder?.id || null, firstRun, projects, guides };
   }
 
   async function saveProject(rootId, p) {
@@ -284,8 +285,27 @@ window.SapDrive = (() => {
     else await updateFile(g.driveId, name, md);
   }
 
+  // Screenshots live in "SAP Brain/Screenshots"; notes link to them by file id.
+  async function uploadImage(meta, blob, name) {
+    if (!meta.imagesId) meta.imagesId = (await createFolder("Screenshots", meta.rootId, "images")).id;
+    const boundary = "sapbrain" + Math.random().toString(36).slice(2);
+    const head =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify({ name, parents: [meta.imagesId], appProperties: { [TAG]: "image" } }) +
+      `\r\n--${boundary}\r\nContent-Type: ${blob.type || "image/jpeg"}\r\n\r\n`;
+    const body = new Blob([head, blob, `\r\n--${boundary}--`]);
+    const f = await json(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
+      method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+    });
+    return f.id;
+  }
+
+  async function imageBlob(id) {
+    return (await req(`${API}/files/${id}?alt=media`)).blob();
+  }
+
   return {
-    saveGuide,
+    saveGuide, uploadImage, imageBlob,
     init, signIn, signOut, hasToken, loadAll, saveProject, saveRefs, saveProblem, trash, AuthError,
   };
 })();

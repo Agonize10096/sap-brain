@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611280024">
+<link rel="stylesheet" href="styles.css?v=202611280033">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -48,6 +48,11 @@
 
       <div class="nav-label">Module</div>
       <ul id="moduleFilter" class="filter-list"></ul>
+
+      <div id="statusSection">
+        <div class="nav-label">Status</div>
+        <ul id="statusFilter" class="filter-list"></ul>
+      </div>
     </nav>
 
     <div class="sidebar-foot">
@@ -79,6 +84,7 @@
         <input id="search" type="search" autocomplete="off">
         <kbd class="search-kbd">/</kbd>
       </div>
+      <button class="btn scope-btn" id="scopeBtn" type="button" title="Search all projects and how-to guides at once">🔎 Everywhere</button>
       <div id="refKindFilter" class="seg" hidden>
         <button data-kind="">All</button>
         <button data-kind="tcode">Transactions</button>
@@ -136,6 +142,21 @@
           <input name="tables" placeholder="VBRK, BKPF">
         </label>
       </div>
+      <div class="row three">
+        <label>Ticket number <small>optional</small>
+          <input name="ticket" placeholder="INC-12345">
+        </label>
+        <label>Status
+          <select name="status">
+            <option value="solved">Solved</option>
+            <option value="workaround">Workaround</option>
+            <option value="open">Open</option>
+          </select>
+        </label>
+        <label>Date solved
+          <input name="solvedOn" type="date">
+        </label>
+      </div>
       <label>Problem / error message
         <textarea name="problem" rows="3"></textarea>
       </label>
@@ -151,6 +172,14 @@
       <label>Code / query <small>optional</small>
         <textarea name="code" rows="4" class="mono" spellcheck="false"></textarea>
       </label>
+      <div class="shots-edit" data-shots>
+        <div class="shots-head">
+          <span>Screenshots</span>
+          <small>Paste with Cmd+V / Ctrl+V, or</small>
+          <label class="btn small">Add image<input type="file" accept="image/*" multiple hidden></label>
+        </div>
+        <div class="shots-list"></div>
+      </div>
       <p class="hint">New transactions and tables are added to this project's “Transactions &amp; tables” list automatically, so you can describe them there.</p>
     </div>
     <footer class="dlg-foot">
@@ -198,6 +227,14 @@
       <label>Notes / tips
         <textarea name="notes" rows="3"></textarea>
       </label>
+      <div class="shots-edit" data-shots>
+        <div class="shots-head">
+          <span>Screenshots</span>
+          <small>Paste with Cmd+V / Ctrl+V, or</small>
+          <label class="btn small">Add image<input type="file" accept="image/*" multiple hidden></label>
+        </div>
+        <div class="shots-list"></div>
+      </div>
       <label>Code / query <small>optional</small>
         <textarea name="code" rows="4" class="mono" spellcheck="false"></textarea>
       </label>
@@ -270,12 +307,14 @@
   </form>
 </dialog>
 
+<div id="lightbox" class="lightbox" hidden><img alt=""></div>
+
 <div id="toast" class="toast" role="status"></div>
 
-<script src="config.js?v=202611280024"></script>
-<script src="seed.js?v=202611280024"></script>
-<script src="markdown.js?v=202611280024"></script>
-<script src="drive.js?v=202611280024"></script>
-<script src="app.js?v=202611280024"></script>
+<script src="config.js?v=202611280033"></script>
+<script src="seed.js?v=202611280033"></script>
+<script src="markdown.js?v=202611280033"></script>
+<script src="drive.js?v=202611280033"></script>
+<script src="app.js?v=202611280033"></script>
 </body>
 </html>

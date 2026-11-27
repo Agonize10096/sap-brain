@@ -37,6 +37,8 @@
   let selectedId = null;
   let visible = [];
   let view = "project";     // "project" or "guides"
+  let statusFilter = null;  // null, "open", "workaround", "solved"
+  let everywhere = false;   // search all projects and guides at once
 
   const $ = (s) => document.querySelector(s);
   const el = {
@@ -90,7 +92,7 @@
   const DRIVE = !!CLIENT_ID;
   const ACTIVE_KEY = "sapbrain.activeProject";
   let rootId = null;
-  const driveMeta = { rootId: null, guidesId: null };
+  const driveMeta = { rootId: null, guidesId: null, imagesId: null };
   let queue = [];          // [{ key, run }]
   let running = false;
   let retryTimer = null;
@@ -110,10 +112,19 @@
     const jobs = {
       project: { key: "project:" + p?.id, run: () => p.deleted ? null : SapDrive.saveProject(rootId, p) },
       refs: { key: "refs:" + p?.id, run: () => p.deleted ? null : SapDrive.saveRefs(p) },
-      problem: { key: "problem:" + q?.id, run: () => (q.deleted || p.deleted) ? null : SapDrive.saveProblem(p, q) },
+      problem: { key: "problem:" + q?.id, run: async () => {
+        if (q.deleted || p.deleted) return;
+        await uploadShots(q);
+        await SapDrive.saveProblem(p, q);
+      } },
       trashProblem: { key: "trash:" + q?.id, run: () => q.driveId ? SapDrive.trash(q.driveId) : null },
       trashProject: { key: "trash:" + p?.id, run: () => p.drive?.folderId ? SapDrive.trash(p.drive.folderId) : null },
-      guide: { key: "guide:" + q?.id, run: () => q.deleted ? null : SapDrive.saveGuide(driveMeta, q) },
+      guide: { key: "guide:" + q?.id, run: async () => {
+        if (q.deleted) return;
+        await uploadShots(q);
+        await SapDrive.saveGuide(driveMeta, q);
+      } },
+      trashFile: { key: "trashfile:" + q?.id, run: () => SapDrive.trash(q.id) },
       trashGuide: { key: "trash:" + q?.id, run: () => q.driveId ? SapDrive.trash(q.driveId) : null },
     };
     const job = jobs[type];
@@ -176,14 +187,23 @@
       modules: arr(p.modules), tcodes: arr(p.tcodes), tables: arr(p.tables), tags: arr(p.tags),
       problem: p.problem || "", cause: p.cause || "", solution: p.solution || "",
       notes: p.notes || "", code: p.code || "",
+      ticket: p.ticket || "",
+      status: STATUSES[p.status] ? p.status : "solved",
+      solvedOn: p.solvedOn || p.created || today(),
+      images: normImages(p.images),
       created: p.created || today(), updated: p.updated || today(),
     };
   }
+  // Screenshots: { name, driveId } in Drive mode, { name, src: dataURL } in demo mode,
+  // plus a temporary { blob } until a new one is uploaded.
+  const normImages = (list) => arr(list).filter((i) => i && (i.driveId || i.src || i.blob)).map((i) => ({ ...i }));
+  const STATUSES = { open: "Open", workaround: "Workaround", solved: "Solved" };
   function normalizeGuide(g) {
     return {
       id: g.id || uid("g"), title: g.title || "(untitled)",
       modules: arr(g.modules), tcodes: arr(g.tcodes), tables: arr(g.tables), tags: arr(g.tags),
       purpose: g.purpose || "", steps: g.steps || "", notes: g.notes || "", code: g.code || "",
+      images: normImages(g.images),
       created: g.created || today(), updated: g.updated || today(),
     };
   }
@@ -254,7 +274,7 @@
   }
 
   const scoreProblem = (p, toks) => scoreFields({
-    codes: [...p.tcodes, ...p.tables],
+    codes: [...p.tcodes, ...p.tables, ...(p.ticket ? [p.ticket] : [])],
     strong: p.title,
     tags: p.tags.join(" "),
     weak: [p.problem, p.cause, p.solution, p.notes, p.code, p.modules.join(" ")].join(" "),
@@ -308,6 +328,16 @@
       [...mods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m, c]) =>
         `<li data-module="${esc(m)}" class="${moduleFilter === m ? "active" : ""}"><span>${esc(m)}</span><span class="count">${c}</span></li>`).join("");
 
+    if (!inGuides) {
+      if (statusFilter && !p.problems.some((q) => q.status === statusFilter)) statusFilter = null;
+      const cnt = (st) => p.problems.filter((q) => q.status === st).length;
+      el.statusFilter = el.statusFilter || $("#statusFilter");
+      $("#statusFilter").innerHTML =
+        `<li data-status="" class="${!statusFilter ? "active" : ""}"><span>All</span><span class="count">${p.problems.length}</span></li>` +
+        Object.entries(STATUSES).map(([k, label]) =>
+          `<li data-status="${k}" class="${statusFilter === k ? "active" : ""}"><span><span class="dot status-dot-${k}"></span>${label}</span><span class="count">${cnt(k)}</span></li>`).join("");
+    }
+
     if (inGuides) {
       el.projectName.textContent = "📘 How-to guides";
       el.projectDesc.textContent = "Step-by-step instructions you can use in any project.";
@@ -340,13 +370,78 @@
 
   // Re-draws only the list and detail (or the table) of the current view.
   function renderMain() {
+    if (everywhere && view !== "guides" && tab === "refs") everywhere = false;
+    $("#scopeBtn").classList.toggle("active", everywhere);
+    $("#scopeBtn").hidden = view === "project" && tab === "refs";
+    if (everywhere) { renderGlobal(); return; }
     if (view === "guides") { renderGuideList(); renderGuideDetail(); }
     else if (tab === "problems") { renderList(); renderDetail(); }
     else renderRefs();
+    hydrateShots(el.detail);
+  }
+
+  // ---------- search everywhere ----------
+  function renderGlobal() {
+    el.search.placeholder = "Search ALL projects and how-to guides…  e.g. VKOA, INC-12345, “background job”";
+    const toks = tokens(query);
+    if (!toks.length) {
+      visible = [];
+      el.count.textContent = "Searching all projects and guides";
+      el.list.innerHTML = `<li class="empty">Type a keyword, transaction or ticket number.</li>`;
+      el.detail.innerHTML = `<div class="global-hint"><h2>🔎 Search everywhere</h2>
+        Finds problems in <b>all projects</b> and your <b>how-to guides</b> at once.<br><br>
+        Click a result to open it. Click <b>🔎 Everywhere</b> again to search only where you are.</div>`;
+      return;
+    }
+    const results = [];
+    for (const p of db.projects) for (const q of p.problems) {
+      const sc = scoreProblem(q, toks);
+      if (sc > 0) results.push({ id: `p:${p.id}:${q.id}`, s: sc, item: q, where: p.name, kind: "p" });
+    }
+    for (const g of db.guides) {
+      const sc = scoreGuide(g, toks);
+      if (sc > 0) results.push({ id: `g::${g.id}`, s: sc, item: g, where: "📘 How-to guide", kind: "g" });
+    }
+    results.sort((a, b) => b.s - a.s);
+    visible = results;
+    el.count.textContent = `${results.length} ${results.length === 1 ? "result" : "results"} in all projects and guides`;
+    if (!results.length) {
+      el.list.innerHTML = `<li class="empty">Nothing found anywhere.<br>Try a transaction or fewer words.</li>`;
+      el.detail.innerHTML = "";
+      return;
+    }
+    if (!results.some((r) => r.id === selectedId)) selectedId = results[0].id;
+    el.list.innerHTML = results.map((r) => `
+      <li data-id="${r.id}" class="${r.id === selectedId ? "active" : ""}">
+        <div class="where">${esc(r.where)}</div>
+        <div class="entry-title">${highlight(r.item.title, toks)}</div>
+        <div class="entry-meta">
+          ${r.kind === "p" ? statusChip(r.item) : ""}${r.item.ticket ? `<span class="chip ticket">${highlight(r.item.ticket, toks)}</span>` : ""}
+          ${r.item.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
+          ${r.item.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
+        </div>
+      </li>`).join("");
+    el.detail.innerHTML = `<div class="global-hint"><h2>${results.length} ${results.length === 1 ? "result" : "results"}</h2>
+      Click a result to open it in its project or in How-to guides.<br>
+      With the keyboard: <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open.</div>`;
+  }
+
+  // Opens a search result where it lives, keeping the search text.
+  function openGlobal(id) {
+    const [kind, pid, itemId] = id.split(":");
+    everywhere = false;
+    moduleFilter = null; statusFilter = null;
+    if (kind === "g") view = "guides";
+    else { view = "project"; tab = "problems"; db.activeProjectId = pid; }
+    selectedId = itemId;
+    document.querySelector(".content").classList.add("show-detail");
+    commit();
+    render();
   }
 
   function showGuides(selectId = null) {
     view = "guides";
+    everywhere = false;
     document.querySelector(".content").classList.toggle("show-detail", !!selectId);
     moduleFilter = null; query = ""; el.search.value = "";
     selectedId = selectId;
@@ -358,9 +453,10 @@
     const toks = tokens(query);
     visible = project().problems
       .filter((q) => !moduleFilter || q.modules.includes(moduleFilter))
+      .filter((q) => !statusFilter || q.status === statusFilter)
       .map((q) => ({ q, s: scoreProblem(q, toks) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => toks.length ? b.s - a.s : b.q.updated.localeCompare(a.q.updated))
+      .sort((a, b) => toks.length ? b.s - a.s : b.q.solvedOn.localeCompare(a.q.solvedOn) || b.q.updated.localeCompare(a.q.updated))
       .map((x) => x.q);
     return toks;
   }
@@ -383,11 +479,16 @@
       <li data-id="${q.id}" class="${q.id === selectedId ? "active" : ""}">
         <div class="entry-title">${highlight(q.title, toks)}</div>
         <div class="entry-meta">
+          ${statusChip(q)}${q.ticket ? `<span class="chip ticket">${highlight(q.ticket, toks)}</span>` : ""}
           ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
           ${q.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
         </div>
       </li>`).join("");
   }
+
+  // Only unsolved problems get a status chip, so the list stays calm.
+  const statusChip = (q, always) => (always || q.status !== "solved")
+    ? `<span class="chip status-${q.status}">${STATUSES[q.status]}</span>` : "";
 
   function sectionHTML(cls, title, text, asSteps) {
     if (!String(text || "").trim()) return "";
@@ -430,6 +531,9 @@
         </div>
       </div>
       <div class="detail-meta">
+        ${statusChip(q, true)}
+        ${q.ticket ? `<span class="chip ticket" title="Ticket">🎫 ${esc(q.ticket)}</span>` : ""}
+        <span class="chip" title="Date solved">${q.status === "open" ? "Opened" : "Solved"} ${esc(q.solvedOn)}</span>
         ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
         ${q.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
       </div>
@@ -442,6 +546,7 @@
       ${sectionHTML("cause", "Root cause", q.cause)}
       ${sectionHTML("fix", "How I solved it", q.solution, true)}
       ${sectionHTML("", "Notes", q.notes, true)}
+      ${shotsHTML(q)}
       ${q.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
           <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(q.code)}</pre></div></div>` : ""}
       ${related.length ? `<div class="related"><h3>Related problems (same transactions / tables)</h3>
@@ -449,9 +554,128 @@
       <div class="stamp">Created ${esc(q.created)} · Updated ${esc(q.updated)}</div>`;
   }
 
+  // ---------- screenshots ----------
+  const imgCache = new Map(); // Drive file id → local image URL
+
+  function shotsHTML(item) {
+    if (!item.images?.length) return "";
+    return `<div class="section"><h3>Screenshots</h3><div class="shots">${item.images.map((im) =>
+      `<img class="shot" alt="${esc(im.name || "Screenshot")}" ${shotSrc(im)}>`).join("")}</div></div>`;
+  }
+  const shotSrc = (im) => im.src ? `src="${im.src}"`
+    : im.driveId && imgCache.has(im.driveId) ? `src="${imgCache.get(im.driveId)}"`
+    : im.driveId ? `data-drive="${im.driveId}"` : "";
+
+  // Downloads Drive screenshots that aren't shown yet (needs the Google sign-in).
+  async function hydrateShots(root) {
+    for (const img of root.querySelectorAll("img[data-drive]")) {
+      const id = img.dataset.drive;
+      img.removeAttribute("data-drive");
+      try {
+        if (!imgCache.has(id)) imgCache.set(id, URL.createObjectURL(await SapDrive.imageBlob(id)));
+        img.src = imgCache.get(id);
+      } catch (e) {
+        img.alt = "Screenshot: sign in again to load";
+        img.classList.add("missing-shot");
+      }
+    }
+  }
+
+  // Large screenshots are scaled to 1920 px wide and saved as JPEG to keep them small.
+  async function shrink(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1920 / bmp.width);
+      if (scale === 1 && file.size < 600000) return file;
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+    } catch { return file; }
+  }
+  const toDataURL = (blob) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+
+  // Upload screenshots added since the last save (runs inside the save job).
+  async function uploadShots(item) {
+    const list = item.images || [];
+    for (let i = 0; i < list.length; i++) {
+      const im = list[i];
+      if (im.driveId || !im.blob) continue;
+      const ext = im.blob.type === "image/png" ? "png" : "jpg";
+      const name = `${SapMarkdown.fileName(item).replace(/\.md$/, "")} ${i + 1}.${ext}`;
+      im.driveId = await SapDrive.uploadImage(driveMeta, im.blob, name);
+      im.name = name;
+      if (im.src) imgCache.set(im.driveId, im.src);
+      delete im.blob;
+      delete im.src;
+    }
+  }
+
+  // Screenshot editing inside the problem / guide dialogs.
+  let editShots = [];
+  let removedShots = [];
+  function startShots(form, item) {
+    editShots = (item?.images || []).map((im) => ({ ...im }));
+    removedShots = [];
+    renderShotsEdit(form);
+  }
+  function renderShotsEdit(form) {
+    const list = form.querySelector(".shots-list");
+    list.innerHTML = editShots.length
+      ? editShots.map((im, i) => `<div class="shot-thumb"><img alt="" ${shotSrc(im)}>
+          <button type="button" data-remove-shot="${i}" title="Remove screenshot">✕</button></div>`).join("")
+      : `<span class="shots-empty">No screenshots yet.</span>`;
+    hydrateShots(list);
+  }
+  async function addShotFiles(form, files) {
+    const images = [...files].filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return false;
+    for (const f of images) {
+      const blob = await shrink(f);
+      const im = { name: f.name || "screenshot" };
+      if (DRIVE) { im.blob = blob; im.src = URL.createObjectURL(blob); }
+      else im.src = await toDataURL(blob);
+      editShots.push(im);
+    }
+    renderShotsEdit(form);
+    toast(images.length === 1 ? "Screenshot added" : `${images.length} screenshots added`);
+    return true;
+  }
+  const removedShotOps = () => removedShots.map((id) => ["trashFile", null, { id }]);
+
+  for (const form of [el.problemForm, el.guideForm]) {
+    form.addEventListener("paste", (ev) => {
+      const files = [...(ev.clipboardData?.files || [])];
+      if (files.some((f) => f.type.startsWith("image/"))) { ev.preventDefault(); addShotFiles(form, files); }
+    });
+    form.querySelector('[data-shots] input[type="file"]').addEventListener("change", async (ev) => {
+      await addShotFiles(form, ev.target.files);
+      ev.target.value = "";
+    });
+    form.querySelector(".shots-list").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-remove-shot]");
+      if (!b) return;
+      const [im] = editShots.splice(Number(b.dataset.removeShot), 1);
+      if (im?.driveId) removedShots.push(im.driveId);
+      renderShotsEdit(form);
+    });
+  }
+
+  // Click a screenshot to see it large.
+  el.detail.addEventListener("click", (ev) => {
+    const img = ev.target.closest("img.shot");
+    if (!img || !img.src || img.classList.contains("missing-shot")) return;
+    $("#lightbox img").src = img.src;
+    $("#lightbox").hidden = false;
+  });
+  $("#lightbox").addEventListener("click", () => { $("#lightbox").hidden = true; });
+
   function selectProblem(id) {
     selectedId = id;
-    document.querySelector(".content").classList.add("show-detail");
+    if (!everywhere) document.querySelector(".content").classList.add("show-detail");
     renderMain();
     el.list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
   }
@@ -539,6 +763,7 @@
       ${sectionHTML("", "When to use", g.purpose)}
       ${sectionHTML("steps", "Steps", g.steps, true)}
       ${sectionHTML("", "Notes / tips", g.notes, true)}
+      ${shotsHTML(g)}
       ${g.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
           <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(g.code)}</pre></div></div>` : ""}
       ${relatedProblems.length ? `<div class="related"><h3>Problems that use the same transactions / tables</h3>
@@ -622,6 +847,7 @@
   function switchProject(id) {
     db.activeProjectId = id;
     view = "project";
+    everywhere = false; statusFilter = null;
     document.querySelector(".content").classList.remove("show-detail");
     moduleFilter = null; selectedId = null; query = ""; el.search.value = "";
     commit(); render();
@@ -630,7 +856,9 @@
   // ---------- ticket note ----------
   function ticketNote(q) {
     const steps = (s) => lines(s).map((l, i) => `${i + 1}. ${l}`).join("\n");
-    const parts = [`### ${q.title}`, `**Project:** ${project().name} · **Modules:** ${q.modules.join(", ") || "—"}`];
+    const parts = [`### ${q.title}`,
+      [q.ticket && `**Ticket:** ${q.ticket}`, `**Status:** ${STATUSES[q.status]} (${q.solvedOn})`,
+       `**Project:** ${project().name}`, `**Modules:** ${q.modules.join(", ") || "—"}`].filter(Boolean).join(" · ")];
     if (q.problem) parts.push(`**Problem**\n${q.problem}`);
     if (q.cause) parts.push(`**Root cause**\n${q.cause}`);
     if (q.solution) parts.push(`**Resolution**\n${steps(q.solution)}`);
@@ -669,6 +897,10 @@
     f.tables.value = (q?.tables || []).join(", ");
     f.tags.value = (q?.tags || []).join(", ");
     for (const k of ["problem", "cause", "solution", "notes", "code"]) f[k].value = q?.[k] || "";
+    f.ticket.value = q?.ticket || "";
+    f.status.value = q?.status || "solved";
+    f.solvedOn.value = q?.solvedOn || today();
+    startShots(el.problemForm, q);
     el.problemDlg.showModal();
     f.title.focus();
   }
@@ -684,6 +916,8 @@
       tags: splitList(f.tags.value).map((x) => x.toLowerCase()),
       problem: f.problem.value.trim(), cause: f.cause.value.trim(), solution: f.solution.value.trim(),
       notes: f.notes.value.trim(), code: f.code.value.replace(/\s+$/, ""),
+      ticket: f.ticket.value.trim(), status: f.status.value, solvedOn: f.solvedOn.value || today(),
+      images: editShots,
       updated: today(),
     };
     let q;
@@ -696,7 +930,7 @@
     }
     const added = syncRefs(p, q);
     selectedId = q.id;
-    commit(["problem", p, q], ...(added ? [["refs", p]] : []));
+    commit(["problem", p, q], ...(added ? [["refs", p]] : []), ...removedShotOps());
     el.problemDlg.close(); render();
     toast(added ? `Saved. ${added} new ${added === 1 ? "code" : "codes"} added to Transactions & tables` : "Saved");
   }, () => {
@@ -723,6 +957,7 @@
     f.tables.value = (g?.tables || []).join(", ");
     f.tags.value = (g?.tags || []).join(", ");
     for (const k of ["purpose", "steps", "notes", "code"]) f[k].value = g?.[k] || "";
+    startShots(el.guideForm, g);
     el.guideDlg.showModal();
     f.title.focus();
   }
@@ -737,6 +972,7 @@
       tags: splitList(f.tags.value).map((x) => x.toLowerCase()),
       purpose: f.purpose.value.trim(), steps: f.steps.value.trim(), notes: f.notes.value.trim(),
       code: f.code.value.replace(/\s+$/, ""),
+      images: editShots,
       updated: today(),
     };
     let g;
@@ -748,7 +984,7 @@
       query = ""; el.search.value = ""; moduleFilter = null;
     }
     selectedId = g.id;
-    commit(["guide", null, g]);
+    commit(["guide", null, g], ...removedShotOps());
     el.guideDlg.close(); render(); toast("Saved");
   }, () => {
     const g = db.guides.find((x) => x.id === editingGuide);
@@ -873,9 +1109,25 @@
     render();
   });
 
+  $("#statusFilter").addEventListener("click", (ev) => {
+    const li = ev.target.closest("li[data-status]"); if (!li) return;
+    const st = li.dataset.status || null;
+    statusFilter = statusFilter === st ? null : st;
+    tab = "problems"; everywhere = false;
+    render();
+  });
+
+  $("#scopeBtn").addEventListener("click", () => {
+    everywhere = !everywhere;
+    selectedId = null;
+    render();
+    el.search.focus();
+  });
+
   el.list.addEventListener("click", (ev) => {
     const li = ev.target.closest("li[data-id]");
-    if (li) selectProblem(li.dataset.id);
+    if (li && everywhere) openGlobal(li.dataset.id);
+    else if (li) selectProblem(li.dataset.id);
   });
 
   el.detail.addEventListener("click", (ev) => {
@@ -927,7 +1179,8 @@
     view === "guides" ? openGuide(null) : tab === "problems" ? openProblem(null) : openRef(null));
 
   $("#exportBtn").addEventListener("click", () => {
-    const clean = JSON.stringify(db, (k, v) => (k === "drive" || k === "driveId" || k === "deleted" ? undefined : v), 2);
+    const clean = JSON.stringify(db, (k, v) =>
+      (["drive", "driveId", "deleted", "blob"].includes(k) || (k === "src" && String(v).startsWith("blob:")) ? undefined : v), 2);
     const blob = new Blob([clean], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -976,8 +1229,13 @@
   document.addEventListener("keydown", (ev) => {
     if (document.querySelector("dialog[open]")) return;
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (ev.key === "Escape" && everywhere && !el.search.value) { everywhere = false; render(); return; }
     if (ev.key === "Escape" && document.activeElement === el.search) {
       el.search.value = query = ""; el.search.blur(); render(); return;
+    }
+    if (everywhere && ev.key === "Enter" && selectedId && !ev.metaKey && !ev.ctrlKey &&
+        (document.activeElement === el.search || !typing)) {
+      ev.preventDefault(); openGlobal(selectedId); return;
     }
     if (typing || ev.metaKey || ev.ctrlKey || ev.altKey) {
       if (ev.key === "ArrowDown" && document.activeElement === el.search && listView()) {
@@ -1012,6 +1270,7 @@
     rootId = result.rootId;
     driveMeta.rootId = result.rootId;
     driveMeta.guidesId = result.guidesId;
+    driveMeta.imagesId = result.imagesId;
     const guides = result.guides.map((g) => ({ ...normalizeGuide(g), id: g.driveId, driveId: g.driveId }));
     const projects = result.projects.map((p) => ({
       id: p.drive.folderId, name: p.name, description: p.description, drive: p.drive,

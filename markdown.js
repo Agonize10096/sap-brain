@@ -36,6 +36,11 @@ window.SapMarkdown = (() => {
       "---",
       `title: ${oneLine(q.title)}`,
       ...LIST_KEYS.map((k) => `${k}: ${(q[k] || []).map(oneLine).join(", ")}`),
+      ...(q.status !== undefined ? [
+        `ticket: ${oneLine(q.ticket)}`,
+        `status: ${q.status}`,
+        `solved_on: ${q.solvedOn || ""}`,
+      ] : []),
       `created: ${q.created || ""}`,
       `updated: ${q.updated || ""}`,
       "---",
@@ -60,6 +65,12 @@ window.SapMarkdown = (() => {
       }
       body.push("");
     }
+    const shots = (q.images || []).filter((i) => i.driveId);
+    if (shots.length) {
+      body.push("## Screenshots", "");
+      for (const i of shots) body.push(`![${oneLine(i.name).replace(/[[\]]/g, "")}](https://drive.google.com/file/d/${i.driveId}/view)`);
+      body.push("");
+    }
     return fm.join("\n") + "\n" + body.join("\n");
   }
 
@@ -76,7 +87,12 @@ window.SapMarkdown = (() => {
 
   function docFromMarkdown(text, sections) {
     const { meta, body } = parseFrontMatter(String(text || "").replace(/\r\n/g, "\n"));
-    const q = { title: meta.title || "", created: meta.created || "", updated: meta.updated || "" };
+    const q = { title: meta.title || "", created: meta.created || "", updated: meta.updated || "", images: [] };
+    if (meta.status !== undefined) {
+      q.ticket = meta.ticket || "";
+      q.status = meta.status;
+      q.solvedOn = meta.solved_on || "";
+    }
     for (const k of LIST_KEYS) q[k] = list(meta[k]);
 
     const byHeading = Object.fromEntries(sections.map(([k, h]) => [h.toLowerCase(), k]));
@@ -87,6 +103,7 @@ window.SapMarkdown = (() => {
       const h2 = line.match(/^## (.+)$/);
       if (h1 && !current && !q.title) { q.title = h1[1].trim(); continue; }
       if (h1 && !current) continue;
+      if (h2 && h2[1].trim().toLowerCase() === "screenshots") { current = "__images"; buf.__images = []; continue; }
       if (h2) {
         current = byHeading[h2[1].trim().toLowerCase()] || null;
         if (current) buf[current] = [];
@@ -110,6 +127,10 @@ window.SapMarkdown = (() => {
       } else {
         q[key] = ls.join("\n").trim();
       }
+    }
+    for (const l of buf.__images || []) {
+      const m = l.match(/!\[(.*?)\]\(https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/);
+      if (m) q.images.push({ name: m[1], driveId: m[2] });
     }
     if (!q.title) q.title = "(untitled)";
     return q;
