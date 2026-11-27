@@ -78,6 +78,7 @@ window.SapDrive = (() => {
   }
 
   const hasToken = () => !!token && Date.now() < tokenExpires;
+  const expiresIn = () => (token ? tokenExpires - Date.now() : 0);
 
   // ---------- HTTP ----------
   class AuthError extends Error {}
@@ -244,7 +245,12 @@ window.SapDrive = (() => {
     saveCache();
 
     const imagesFolder = (byParent.get(root.id) || []).find((f) => kindOf(f) === "images");
-    return { rootId: root.id, guidesId: guidesFolder?.id || null, imagesId: imagesFolder?.id || null, firstRun, projects, guides };
+    const libraryFile = (byParent.get(root.id) || []).find((f) => kindOf(f) === "library");
+    const library = libraryFile ? SapMarkdown.refsFromMarkdown(await download(libraryFile)) : null;
+    return {
+      rootId: root.id, guidesId: guidesFolder?.id || null, imagesId: imagesFolder?.id || null,
+      libraryId: libraryFile?.id || null, library, firstRun, projects, guides,
+    };
   }
 
   async function saveProject(rootId, p) {
@@ -262,9 +268,10 @@ window.SapDrive = (() => {
     else await updateFile(d.readmeId, "README.md", readme);
   }
 
-  async function saveRefs(p) {
+  // rows: the project's list with descriptions filled in from the shared list (for reading outside the app).
+  async function saveRefs(p, rows = p.refs) {
     const d = p.drive;
-    const md = SapMarkdown.refsToMarkdown(p.refs, p.name);
+    const md = SapMarkdown.refsToMarkdown(rows, p.name);
     if (!d.refsId) d.refsId = (await createFile("Transactions and tables.md", d.folderId, "refs", md)).id;
     else await updateFile(d.refsId, "Transactions and tables.md", md);
   }
@@ -283,6 +290,14 @@ window.SapDrive = (() => {
     const name = SapMarkdown.fileName(g);
     if (!g.driveId) g.driveId = (await createFile(name, meta.guidesId, "guide", md)).id;
     else await updateFile(g.driveId, name, md);
+  }
+
+  // The shared transactions & tables list for all projects: "SAP Brain/Transactions and tables (all projects).md".
+  async function saveLibrary(meta, library) {
+    const name = "Transactions and tables (all projects).md";
+    const md = SapMarkdown.refsToMarkdown(library, "", "Notes", "# Transactions & tables (all projects)");
+    if (!meta.libraryId) meta.libraryId = (await createFile(name, meta.rootId, "library", md)).id;
+    else await updateFile(meta.libraryId, name, md);
   }
 
   // Screenshots live in "SAP Brain/Screenshots"; notes link to them by file id.
@@ -305,7 +320,7 @@ window.SapDrive = (() => {
   }
 
   return {
-    saveGuide, uploadImage, imageBlob,
-    init, signIn, signOut, hasToken, loadAll, saveProject, saveRefs, saveProblem, trash, AuthError,
+    saveGuide, uploadImage, imageBlob, saveLibrary,
+    init, signIn, signOut, hasToken, expiresIn, loadAll, saveProject, saveRefs, saveProblem, trash, AuthError,
   };
 })();

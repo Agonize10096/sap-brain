@@ -39,6 +39,8 @@
   let view = "project";     // "project" or "guides"
   let statusFilter = null;  // null, "open", "workaround", "solved"
   let everywhere = false;   // search all projects and guides at once
+  let sortMode = localStorage.getItem("sapbrain.sort") || "best";
+  let collection = null;    // null, "fav" or "recent": cross-project lists in the sidebar
 
   const $ = (s) => document.querySelector(s);
   const el = {
@@ -92,7 +94,7 @@
   const DRIVE = !!CLIENT_ID;
   const ACTIVE_KEY = "sapbrain.activeProject";
   let rootId = null;
-  const driveMeta = { rootId: null, guidesId: null, imagesId: null };
+  const driveMeta = { rootId: null, guidesId: null, imagesId: null, libraryId: null };
   let queue = [];          // [{ key, run }]
   let running = false;
   let retryTimer = null;
@@ -111,7 +113,8 @@
   function enqueue([type, p, q]) {
     const jobs = {
       project: { key: "project:" + p?.id, run: () => p.deleted ? null : SapDrive.saveProject(rootId, p) },
-      refs: { key: "refs:" + p?.id, run: () => p.deleted ? null : SapDrive.saveRefs(p) },
+      refs: { key: "refs:" + p?.id, run: () => p.deleted ? null : SapDrive.saveRefs(p, refRowsForFile(p)) },
+      library: { key: "library", run: () => SapDrive.saveLibrary(driveMeta, db.library) },
       problem: { key: "problem:" + q?.id, run: async () => {
         if (q.deleted || p.deleted) return;
         await uploadShots(q);
@@ -176,7 +179,8 @@
   }
 
   window.addEventListener("beforeunload", (ev) => {
-    if (DRIVE && queue.length) { ev.preventDefault(); ev.returnValue = ""; }
+    const dirtyDialog = document.querySelector("dialog[open][data-dirty]");
+    if ((DRIVE && queue.length) || dirtyDialog) { ev.preventDefault(); ev.returnValue = ""; }
   });
   window.addEventListener("online", () => flush());
 
@@ -191,6 +195,7 @@
       status: STATUSES[p.status] ? p.status : "solved",
       solvedOn: p.solvedOn || p.created || today(),
       images: normImages(p.images),
+      favorite: !!p.favorite,
       created: p.created || today(), updated: p.updated || today(),
     };
   }
@@ -204,6 +209,7 @@
       modules: arr(g.modules), tcodes: arr(g.tcodes), tables: arr(g.tables), tags: arr(g.tags),
       purpose: g.purpose || "", steps: g.steps || "", notes: g.notes || "", code: g.code || "",
       images: normImages(g.images),
+      favorite: !!g.favorite,
       created: g.created || today(), updated: g.updated || today(),
     };
   }
@@ -221,8 +227,31 @@
     }));
     if (!projects.length) return seed();
     const active = projects.some((p) => p.id === d.activeProjectId) ? d.activeProjectId : projects[0].id;
-    return { projects, activeProjectId: active, guides: arr(d.guides).map(normalizeGuide) };
+    const library = d.library ? arr(d.library).map(normalizeRef).filter((r) => r.code) : migrateLibrary(projects);
+    return { projects, activeProjectId: active, guides: arr(d.guides).map(normalizeGuide), library };
   }
+
+  // Older data kept descriptions per project. Move them into one shared list:
+  // the first description/notes found win; notes that differ stay as notes for that project.
+  function migrateLibrary(projects) {
+    const lib = new Map();
+    for (const p of projects) for (const r of p.refs) {
+      const e = lib.get(r.code) || normalizeRef({ kind: r.kind, code: r.code });
+      if (!e.description && r.description) e.description = r.description;
+      if (!e.notes && r.notes) e.notes = r.notes;
+      lib.set(r.code, e);
+    }
+    for (const p of projects) for (const r of p.refs) {
+      if (r.notes && r.notes === lib.get(r.code)?.notes) r.notes = "";
+      r.description = "";
+    }
+    return [...lib.values()];
+  }
+
+  const libEntry = (code) => db.library.find((x) => x.code === String(code).toUpperCase());
+  const libDesc = (code) => libEntry(code)?.description || "";
+  // What goes into a project's file: shared description + this project's notes.
+  const refRowsForFile = (p) => p.refs.map((r) => ({ ...r, description: libDesc(r.code) }));
 
   // ---------- helpers ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -288,7 +317,7 @@
   }, toks);
 
   const scoreRef = (r, toks) => scoreFields({
-    codes: [r.code], strong: r.description, weak: r.notes,
+    codes: [r.code], strong: libDesc(r.code), weak: `${libEntry(r.code)?.notes || ""} ${r.notes}`,
   }, toks);
 
   function highlight(text, toks) {
@@ -303,13 +332,17 @@
   function render() {
     const p = project();
     const inGuides = view === "guides";
-    document.body.classList.toggle("guides-view", inGuides);
+    const inColl = !!collection;
+    document.body.classList.toggle("guides-view", inGuides || inColl);
 
     el.projectList.innerHTML = db.projects.map((x) => `
-      <li data-project="${x.id}" class="${!inGuides && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
+      <li data-project="${x.id}" class="${!inGuides && !inColl && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
         <span class="pname">${esc(x.name)}</span><span class="count">${x.problems.length}</span>
       </li>`).join("");
-    $("#guidesNav").classList.toggle("active", inGuides);
+    $("#guidesNav").classList.toggle("active", inGuides && !inColl);
+    $("#favNav").classList.toggle("active", collection === "fav");
+    $("#recentNav").classList.toggle("active", collection === "recent");
+    $("#favCount").textContent = allEntries().filter((e) => e.item.favorite).length;
     $("#guidesCount").textContent = db.guides.length;
 
     // Same projects as buttons in the header, for narrow windows where the sidebar is hidden.
@@ -336,6 +369,18 @@
         `<li data-status="" class="${!statusFilter ? "active" : ""}"><span>All</span><span class="count">${p.problems.length}</span></li>` +
         Object.entries(STATUSES).map(([k, label]) =>
           `<li data-status="${k}" class="${statusFilter === k ? "active" : ""}"><span><span class="dot status-dot-${k}"></span>${label}</span><span class="count">${cnt(k)}</span></li>`).join("");
+    }
+
+    if (inColl) {
+      el.projectName.textContent = collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened";
+      el.projectDesc.textContent = "From all projects and how-to guides.";
+      document.title = `${el.projectName.textContent} · SAP Brain`;
+      el.problemsView.hidden = false;
+      el.refsView.hidden = true;
+      el.refKindFilter.hidden = true;
+      el.search.placeholder = "Filter this list…";
+      renderMain();
+      return;
     }
 
     if (inGuides) {
@@ -373,6 +418,8 @@
     if (everywhere && view !== "guides" && tab === "refs") everywhere = false;
     $("#scopeBtn").classList.toggle("active", everywhere);
     $("#scopeBtn").hidden = view === "project" && tab === "refs";
+    $("#sortSelect").hidden = everywhere;
+    if (collection) { renderCollection(); return; }
     if (everywhere) { renderGlobal(); return; }
     if (view === "guides") { renderGuideList(); renderGuideDetail(); }
     else if (tab === "problems") { renderList(); renderDetail(); }
@@ -426,10 +473,135 @@
       With the keyboard: <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open.</div>`;
   }
 
+  // ---------- favorites + recently opened ----------
+  const RECENT_KEY = "sapbrain.recent";
+  const favBtn = (item) => `<button class="btn small fav-btn ${item.favorite ? "on" : ""}" id="favBtn"
+    title="${item.favorite ? "Remove from favorites" : "Add to favorites"}">${item.favorite ? "★" : "☆"}</button>`;
+
+  // Called while a detail is drawn; returns "" so it can sit inside the template.
+  function remember(key) {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { /* start fresh */ }
+    list = [key, ...list.filter((k) => k !== key)].slice(0, 20);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    return "";
+  }
+
+  function findByKey(key) {
+    const [kind, pid, id] = key.split(":");
+    if (kind === "g") { const g = db.guides.find((x) => x.id === id); return g && { key, item: g, where: "📘 How-to guide", kind }; }
+    const p = db.projects.find((x) => x.id === pid);
+    const q = p?.problems.find((x) => x.id === id);
+    return q && { key, item: q, where: p.name, kind };
+  }
+
+  function allEntries() {
+    const out = [];
+    for (const p of db.projects) for (const q of p.problems) out.push({ key: `p:${p.id}:${q.id}`, item: q, where: p.name, kind: "p" });
+    for (const g of db.guides) out.push({ key: `g::${g.id}`, item: g, where: "📘 How-to guide", kind: "g" });
+    return out;
+  }
+
+  function showCollection(name) {
+    collection = name; everywhere = false;
+    query = ""; el.search.value = ""; selectedId = null;
+    document.querySelector(".content").classList.remove("show-detail");
+    render();
+  }
+
+  function renderCollection() {
+    const toks = tokens(query);
+    let items;
+    if (collection === "fav") items = allEntries().filter((e) => e.item.favorite).sort((a, b) => a.item.title.localeCompare(b.item.title));
+    else {
+      let keys = [];
+      try { keys = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch { /* none */ }
+      items = keys.map(findByKey).filter(Boolean);
+    }
+    if (toks.length) items = items.filter((e) => (e.kind === "g" ? scoreGuide(e.item, toks) : scoreProblem(e.item, toks)) > 0);
+    visible = items.map((e) => ({ ...e, id: e.key }));
+    el.count.textContent = `${items.length} ${items.length === 1 ? "entry" : "entries"}`;
+    if (!items.length) {
+      el.list.innerHTML = `<li class="empty">${collection === "fav"
+        ? "No favorites yet.<br>Open a problem or guide and click ☆ to add it."
+        : "Nothing opened yet on this computer."}</li>`;
+      el.detail.innerHTML = "";
+      return;
+    }
+    if (!visible.some((r) => r.id === selectedId)) selectedId = visible[0].id;
+    el.list.innerHTML = items.map((e) => `
+      <li data-id="${e.key}" class="${e.key === selectedId ? "active" : ""}">
+        <div class="where">${esc(e.where)}</div>
+        <div class="entry-title">${e.item.favorite ? "⭐ " : ""}${highlight(e.item.title, toks)}</div>
+        <div class="entry-meta">
+          ${e.kind === "p" ? statusChip(e.item) : ""}
+          ${e.item.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
+          ${e.item.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
+        </div>
+      </li>`).join("");
+    el.detail.innerHTML = `<div class="global-hint"><h2>${collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened"}</h2>
+      ${collection === "fav" ? "Your starred problems and guides from all projects." : "The last 20 entries you opened on this computer."}<br>
+      Click one to open it.</div>`;
+  }
+
+  function toggleFavorite() {
+    const item = view === "guides" ? db.guides.find((x) => x.id === selectedId) : project().problems.find((x) => x.id === selectedId);
+    if (!item) return;
+    item.favorite = !item.favorite;
+    commit(view === "guides" ? ["guide", null, item] : ["problem", project(), item]);
+    render();
+    toast(item.favorite ? "Added to favorites" : "Removed from favorites");
+  }
+
+  // ---------- export (PDF via print, Word as .doc) ----------
+  const exportMenu = () => `<details class="export-menu"><summary class="btn small">Export ▾</summary>
+    <div class="export-pop"><button type="button" data-export="pdf">📄 PDF</button><button type="button" data-export="word">📝 Word</button></div></details>`;
+
+  async function exportDetail(kind) {
+    const item = view === "guides" ? db.guides.find((x) => x.id === selectedId) : project().problems.find((x) => x.id === selectedId);
+    if (!item) return;
+    const clone = el.detail.cloneNode(true);
+    clone.querySelectorAll(".back-btn, .detail-actions, .related, .guide-links, .copy-btn, .code-wrap .btn").forEach((n) => n.remove());
+    // Images become embedded data so they survive outside the app.
+    for (const img of clone.querySelectorAll("img")) {
+      try {
+        const blob = await (await fetch(img.src)).blob();
+        img.src = await toDataURL(blob);
+        img.removeAttribute("class");
+        img.style.cssText = "max-width:100%;border:1px solid #ccc;margin:6px 0;";
+      } catch { img.remove(); }
+    }
+    const where = view === "guides" ? "How-to guide" : project().name;
+    const css = `body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1b2430;max-width:780px;margin:24px auto;line-height:1.45}
+      h1{font-size:18pt;margin:0 0 6px} h3{font-size:10pt;text-transform:uppercase;letter-spacing:.05em;color:#667085;margin:14px 0 4px}
+      .chip{display:inline-block;border:1px solid #ccd;border-radius:10px;padding:0 7px;margin:0 4px 4px 0;font-size:9pt}
+      .ref-box{display:inline-block;vertical-align:top;width:46%;margin-right:3%} .ref-box h4{font-size:9pt;color:#667085;margin:8px 0 4px}
+      .ref-line{margin:2px 0} .ref-desc{color:#667085;font-size:9pt}
+      pre{background:#f3f5f8;border:1px solid #dde;padding:8px;font-size:9pt;white-space:pre-wrap}
+      .section{margin-bottom:6px} .stamp{color:#888;font-size:9pt;margin-top:14px}`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(item.title)}</title><style>${css}</style></head>
+      <body><div style="color:#667085;font-size:9pt">SAP Brain · ${esc(where)}</div>${clone.innerHTML}</body></html>`;
+    const safe = item.title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "SAP Brain";
+    if (kind === "word") {
+      const blob = new Blob(["﻿", html], { type: "application/msword" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${safe}.doc`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast("Word file downloaded");
+    } else {
+      const w = window.open("", "_blank");
+      if (!w) { toast("Allow pop-ups for this site to export a PDF"); return; }
+      w.document.write(html + `<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script>`);
+      w.document.close();
+    }
+  }
+
   // Opens a search result where it lives, keeping the search text.
   function openGlobal(id) {
     const [kind, pid, itemId] = id.split(":");
-    everywhere = false;
+    everywhere = false; collection = null;
     moduleFilter = null; statusFilter = null;
     if (kind === "g") view = "guides";
     else { view = "project"; tab = "problems"; db.activeProjectId = pid; }
@@ -441,7 +613,7 @@
 
   function showGuides(selectId = null) {
     view = "guides";
-    everywhere = false;
+    everywhere = false; collection = null;
     document.querySelector(".content").classList.toggle("show-detail", !!selectId);
     moduleFilter = null; query = ""; el.search.value = "";
     selectedId = selectId;
@@ -454,11 +626,24 @@
     visible = project().problems
       .filter((q) => !moduleFilter || q.modules.includes(moduleFilter))
       .filter((q) => !statusFilter || q.status === statusFilter)
-      .map((q) => ({ q, s: scoreProblem(q, toks) }))
+      .map((q) => ({ x: q, s: scoreProblem(q, toks) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => toks.length ? b.s - a.s : b.q.solvedOn.localeCompare(a.q.solvedOn) || b.q.updated.localeCompare(a.q.updated))
-      .map((x) => x.q);
+      .sort(sorter(toks, (q) => q.solvedOn, "newest"))
+      .map((x) => x.x);
     return toks;
+  }
+
+  // Sort order from the dropdown. "best" = best search match, or `fallback` when not searching.
+  function sorter(toks, dateOf, fallback) {
+    const mode = sortMode === "best" ? (toks.length ? "best" : fallback) : sortMode;
+    const byTitle = (a, b) => a.x.title.localeCompare(b.x.title);
+    return {
+      best: (a, b) => b.s - a.s,
+      newest: (a, b) => dateOf(b.x).localeCompare(dateOf(a.x)) || b.x.updated.localeCompare(a.x.updated),
+      oldest: (a, b) => dateOf(a.x).localeCompare(dateOf(b.x)) || byTitle(a, b),
+      az: byTitle,
+      changed: (a, b) => b.x.updated.localeCompare(a.x.updated) || byTitle(a, b),
+    }[mode] || ((a, b) => b.s - a.s);
   }
 
   function renderList() {
@@ -477,7 +662,7 @@
     if (!visible.some((q) => q.id === selectedId)) selectedId = visible[0].id;
     el.list.innerHTML = visible.map((q) => `
       <li data-id="${q.id}" class="${q.id === selectedId ? "active" : ""}">
-        <div class="entry-title">${highlight(q.title, toks)}</div>
+        <div class="entry-title">${q.favorite ? "⭐ " : ""}${highlight(q.title, toks)}</div>
         <div class="entry-meta">
           ${statusChip(q)}${q.ticket ? `<span class="chip ticket">${highlight(q.ticket, toks)}</span>` : ""}
           ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
@@ -508,10 +693,9 @@
     }
     const refLines = (codes) => codes.length
       ? codes.map((c) => {
-          const r = p.refs.find((x) => x.code === c.toUpperCase());
           return `<div class="ref-line" data-ref="${esc(c)}" title="Open in Transactions & tables">
                     <span class="chip code">${esc(c)}</span>
-                    <span class="ref-desc">${r && r.description ? esc(r.description) : ""}</span></div>`;
+                    <span class="ref-desc">${esc(libDesc(c))}</span></div>`;
         }).join("")
       : `<span class="chip">—</span>`;
 
@@ -526,14 +710,17 @@
       <div class="detail-head">
         <h1>${esc(q.title)}</h1>
         <div class="detail-actions">
+          ${favBtn(q)}
           <button class="btn small" id="copyNoteBtn" title="Markdown for a ticket or handover">Copy as ticket note</button>
+          ${exportMenu()}
           <button class="btn small" id="editBtn">Edit <kbd>E</kbd></button>
         </div>
       </div>
       <div class="detail-meta">
-        ${statusChip(q, true)}
+        ${q.status === "solved"
+          ? `<span class="chip status-solved" title="Date solved">✓ Solved ${esc(q.solvedOn)}</span>`
+          : `${statusChip(q, true)}<span class="chip" title="Date">${q.status === "open" ? "Opened" : "Since"} ${esc(q.solvedOn)}</span>`}
         ${q.ticket ? `<span class="chip ticket" title="Ticket">🎫 ${esc(q.ticket)}</span>` : ""}
-        <span class="chip" title="Date solved">${q.status === "open" ? "Opened" : "Solved"} ${esc(q.solvedOn)}</span>
         ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
         ${q.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
       </div>
@@ -541,7 +728,7 @@
         <div class="ref-box"><h4>Transactions</h4>${refLines(q.tcodes)}</div>
         <div class="ref-box"><h4>Tables</h4>${refLines(q.tables)}</div>
       </div>
-      ${guidesFor(q)}
+      ${remember(`p:${p.id}:${q.id}`)}${guidesFor(q)}
       ${sectionHTML("symptom", "Problem", q.problem)}
       ${sectionHTML("cause", "Root cause", q.cause)}
       ${sectionHTML("fix", "How I solved it", q.solution, true)}
@@ -614,6 +801,91 @@
     }
   }
 
+  // ---------- module picker + "similar entries" warning (both dialogs) ----------
+  const DEFAULT_MODULES = ["SD", "MM", "FI", "CO", "PP", "QM", "PM", "WM", "EWM", "BC", "ABAP", "MDG", "PS", "HCM", "BW"];
+  let editingItem = null; // the problem/guide being edited, so it doesn't warn about itself
+
+  function preparePicker(form, item) {
+    editingItem = item || null;
+    renderPicker(form);
+    const sim = form.querySelector(".similar");
+    sim.hidden = true; sim.innerHTML = "";
+  }
+
+  function renderPicker(form) {
+    const chosen = splitList(form.elements.modules.value).map((m) => m.toUpperCase());
+    const used = new Set(DEFAULT_MODULES);
+    for (const p of db.projects) for (const q of p.problems) q.modules.forEach((m) => used.add(m));
+    for (const g of db.guides) g.modules.forEach((m) => used.add(m));
+    chosen.forEach((m) => used.add(m));
+    const all = [...used].sort((a, b) => a.localeCompare(b));
+    form.querySelector(".module-picker").innerHTML =
+      all.map((m) => `<button type="button" class="mod-chip ${chosen.includes(m) ? "on" : ""}" data-mod="${esc(m)}">${esc(m)}</button>`).join("") +
+      `<input class="mod-add" placeholder="+ other" maxlength="12" title="Type a module and press Enter">`;
+  }
+
+  function setModules(form, list) {
+    form.elements.modules.value = list.join(", ");
+    form.closest("dialog").dataset.dirty = "1";
+    renderPicker(form);
+  }
+
+  for (const form of [el.problemForm, el.guideForm]) {
+    const picker = form.querySelector(".module-picker");
+    picker.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-mod]"); if (!b) return;
+      const chosen = splitList(form.elements.modules.value).map((m) => m.toUpperCase());
+      const m = b.dataset.mod;
+      setModules(form, chosen.includes(m) ? chosen.filter((x) => x !== m) : [...chosen, m]);
+    });
+    picker.addEventListener("keydown", (ev) => {
+      if (!ev.target.classList.contains("mod-add") || ev.key !== "Enter") return;
+      ev.preventDefault();
+      const m = ev.target.value.trim().toUpperCase().replace(/[^A-Z0-9/_-]/g, "");
+      if (!m) return;
+      const chosen = splitList(form.elements.modules.value).map((x) => x.toUpperCase());
+      if (!chosen.includes(m)) setModules(form, [...chosen, m]);
+      form.querySelector(".mod-add")?.focus();
+    });
+
+    // While typing a title, show entries that look the same.
+    let t = null;
+    form.elements.title.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(() => showSimilar(form), 250);
+    });
+    form.querySelector(".similar").addEventListener("click", (ev) => {
+      const a = ev.target.closest("[data-open]"); if (!a) return;
+      const dlg = form.closest("dialog");
+      if (dlg.dataset.dirty && !confirm("Open the existing entry? Your unsaved changes here will be lost.")) return;
+      dlg.close();
+      openGlobal(a.dataset.open);
+    });
+  }
+
+  const titleWords = (s) => new Set(tokens(s).filter((w) => w.length > 2));
+  function showSimilar(form) {
+    const sim = form.querySelector(".similar");
+    const mine = titleWords(form.elements.title.value);
+    if (mine.size < 2) { sim.hidden = true; return; }
+    const candidates = [];
+    for (const p of db.projects) for (const q of p.problems) candidates.push({ key: `p:${p.id}:${q.id}`, item: q, where: p.name });
+    for (const g of db.guides) candidates.push({ key: `g::${g.id}`, item: g, where: "How-to guide" });
+    const hits = candidates
+      .filter((c) => c.item !== editingItem)
+      .map((c) => {
+        const theirs = titleWords(c.item.title);
+        const same = [...mine].filter((w) => theirs.has(w) || [...theirs].some((x) => x.startsWith(w) || w.startsWith(x))).length;
+        return { ...c, score: same / Math.max(mine.size, 1), same };
+      })
+      .filter((c) => c.same >= 2 && c.score >= 0.5)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+    sim.hidden = !hits.length;
+    sim.innerHTML = hits.length ? `<b>⚠️ Looks similar to something you already have:</b>` +
+      hits.map((h) => `<a data-open="${h.key}">${esc(h.item.title)} <span class="proj">${esc(h.where)}</span></a>`).join("") : "";
+  }
+
   // Screenshot editing inside the problem / guide dialogs.
   let editShots = [];
   let removedShots = [];
@@ -641,6 +913,7 @@
       editShots.push(im);
     }
     renderShotsEdit(form);
+    form.closest("dialog").dataset.dirty = "1";
     toast(images.length === 1 ? "Screenshot added" : `${images.length} screenshots added`);
     return true;
   }
@@ -660,6 +933,7 @@
       if (!b) return;
       const [im] = editShots.splice(Number(b.dataset.removeShot), 1);
       if (im?.driveId) removedShots.push(im.driveId);
+      form.closest("dialog").dataset.dirty = "1";
       renderShotsEdit(form);
     });
   }
@@ -675,7 +949,7 @@
 
   function selectProblem(id) {
     selectedId = id;
-    if (!everywhere) document.querySelector(".content").classList.add("show-detail");
+    if (!everywhere && !collection) document.querySelector(".content").classList.add("show-detail");
     renderMain();
     el.list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
   }
@@ -695,10 +969,10 @@
     const toks = tokens(query);
     visible = db.guides
       .filter((g) => !moduleFilter || g.modules.includes(moduleFilter))
-      .map((g) => ({ g, s: scoreGuide(g, toks) }))
+      .map((g) => ({ x: g, s: scoreGuide(g, toks) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => toks.length ? b.s - a.s : a.g.title.localeCompare(b.g.title))
-      .map((x) => x.g);
+      .sort(sorter(toks, (g) => g.created, "az"))
+      .map((x) => x.x);
     const total = db.guides.length;
     el.count.textContent = query
       ? `${visible.length} of ${total} matching “${query}”`
@@ -713,7 +987,7 @@
     if (!visible.some((g) => g.id === selectedId)) selectedId = visible[0].id;
     el.list.innerHTML = visible.map((g) => `
       <li data-id="${g.id}" class="${g.id === selectedId ? "active" : ""}">
-        <div class="entry-title">📘 ${highlight(g.title, toks)}</div>
+        <div class="entry-title">📘 ${g.favorite ? "⭐ " : ""}${highlight(g.title, toks)}</div>
         <div class="entry-meta">
           ${g.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
           ${g.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
@@ -728,13 +1002,7 @@
       return;
     }
     // Descriptions come from any project's Transactions & tables list.
-    const describe = (c) => {
-      for (const p of db.projects) {
-        const r = p.refs.find((x) => x.code === c.toUpperCase() && x.description);
-        if (r) return r.description;
-      }
-      return "";
-    };
+    const describe = libDesc;
     const refLines = (codes) => codes.length
       ? codes.map((c) => `<div class="ref-line" data-ref="${esc(c)}" title="Find guides with ${esc(c)}">
           <span class="chip code">${esc(c)}</span><span class="ref-desc">${esc(describe(c))}</span></div>`).join("")
@@ -748,7 +1016,9 @@
       <div class="detail-head">
         <h1>📘 ${esc(g.title)}</h1>
         <div class="detail-actions">
+          ${favBtn(g)}
           <button class="btn small" id="copyNoteBtn" title="Copy the steps to send or paste">Copy steps</button>
+          ${exportMenu()}
           <button class="btn small" id="editBtn">Edit <kbd>E</kbd></button>
         </div>
       </div>
@@ -760,7 +1030,7 @@
         <div class="ref-box"><h4>Transactions</h4>${refLines(g.tcodes)}</div>
         <div class="ref-box"><h4>Tables</h4>${refLines(g.tables)}</div>
       </div>
-      ${sectionHTML("", "When to use", g.purpose)}
+      ${remember(`g::${g.id}`)}${sectionHTML("", "When to use", g.purpose)}
       ${sectionHTML("steps", "Steps", g.steps, true)}
       ${sectionHTML("", "Notes / tips", g.notes, true)}
       ${shotsHTML(g)}
@@ -802,7 +1072,7 @@
       : `${nT} transactions · ${p.refs.length - nT} tables`;
 
     if (!rows.length) {
-      el.refRows.innerHTML = `<tr><td colspan="5" class="empty">${p.refs.length
+      el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${p.refs.length
         ? "Nothing found. Try another keyword."
         : "No transactions or tables yet. Press <kbd>N</kbd> to add one."}</td></tr>`;
       return;
@@ -812,7 +1082,8 @@
       return `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
         <td><span class="kind ${r.kind}">${r.kind === "tcode" ? "Transaction" : "Table"}</span></td>
         <td class="code-cell">${highlight(r.code, toks)}</td>
-        <td>${r.description ? highlight(r.description, toks) : `<span class="missing">Add a description…</span>`}</td>
+        <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">Add a description…</span>`}</td>
+        <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
         <td class="notes-cell">${highlight(r.notes, toks)}</td>
         <td>${n ? `<a class="used-link" data-used="${esc(r.code)}">${n} ${n === 1 ? "problem" : "problems"}</a>` : `<span class="missing">—</span>`}</td>
       </tr>`;
@@ -824,18 +1095,22 @@
   }
 
   // Make sure every code used in a problem exists in the project's list.
+  // Make sure every code used in a problem is in the project's list and in the shared list.
   function syncRefs(p, q) {
     let added = 0;
+    libChanged = false;
     for (const [kind, codes] of [["tcode", q.tcodes], ["table", q.tables]]) {
       for (const code of codes) {
         if (!p.refs.some((r) => r.code === code)) {
           p.refs.push(normalizeRef({ kind, code }));
           added++;
         }
+        if (!libEntry(code)) { db.library.push(normalizeRef({ kind, code })); libChanged = true; }
       }
     }
     return added;
   }
+  let libChanged = false;
 
   // ---------- switching ----------
   function setTab(t, q = "") {
@@ -847,7 +1122,7 @@
   function switchProject(id) {
     db.activeProjectId = id;
     view = "project";
-    everywhere = false; statusFilter = null;
+    everywhere = false; statusFilter = null; collection = null;
     document.querySelector(".content").classList.remove("show-detail");
     moduleFilter = null; selectedId = null; query = ""; el.search.value = "";
     commit(); render();
@@ -880,7 +1155,15 @@
     form.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); onSave(); }
     });
-    form.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dlg.close()));
+    // Warn before throwing away typed changes (Close, Cancel or Esc).
+    form.addEventListener("input", () => { dlg.dataset.dirty = "1"; });
+    const tryClose = () => {
+      if (dlg.dataset.dirty && !confirm("You have unsaved changes. Close without saving?")) return;
+      dlg.close();
+    };
+    form.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", tryClose));
+    dlg.addEventListener("cancel", (ev) => { if (dlg.dataset.dirty) { ev.preventDefault(); tryClose(); } });
+    dlg.addEventListener("close", () => { delete dlg.dataset.dirty; });
     form.querySelector("[data-delete]").addEventListener("click", onDelete);
   }
 
@@ -897,6 +1180,7 @@
     f.tables.value = (q?.tables || []).join(", ");
     f.tags.value = (q?.tags || []).join(", ");
     for (const k of ["problem", "cause", "solution", "notes", "code"]) f[k].value = q?.[k] || "";
+    preparePicker(el.problemForm, q);
     f.ticket.value = q?.ticket || "";
     f.status.value = q?.status || "solved";
     f.solvedOn.value = q?.solvedOn || today();
@@ -930,7 +1214,7 @@
     }
     const added = syncRefs(p, q);
     selectedId = q.id;
-    commit(["problem", p, q], ...(added ? [["refs", p]] : []), ...removedShotOps());
+    commit(["problem", p, q], ...(added ? [["refs", p]] : []), ...(libChanged ? [["library"]] : []), ...removedShotOps());
     el.problemDlg.close(); render();
     toast(added ? `Saved. ${added} new ${added === 1 ? "code" : "codes"} added to Transactions & tables` : "Saved");
   }, () => {
@@ -957,6 +1241,7 @@
     f.tables.value = (g?.tables || []).join(", ");
     f.tags.value = (g?.tags || []).join(", ");
     for (const k of ["purpose", "steps", "notes", "code"]) f[k].value = g?.[k] || "";
+    preparePicker(el.guideForm, g);
     startShots(el.guideForm, g);
     el.guideDlg.showModal();
     f.title.focus();
@@ -1005,7 +1290,9 @@
     el.refForm.querySelector("[data-delete]").style.visibility = r ? "visible" : "hidden";
     f.kind.value = r?.kind || preset.kind || refKind || "tcode";
     f.code.value = r?.code || preset.code || "";
-    f.description.value = r?.description || "";
+    const code = r?.code || preset.code || "";
+    f.description.value = libDesc(code);
+    f.sharedNotes.value = libEntry(code)?.notes || "";
     f.notes.value = r?.notes || "";
     el.refDlg.showModal();
     (r || preset.code ? f.description : f.code).focus();
@@ -1018,15 +1305,22 @@
     const p = project();
     const dup = p.refs.find((r) => r.code === code && r.id !== editingRef);
     if (dup) { toast(`${code} is already in this project`); return; }
-    const data = { kind: f.kind.value, code, description: f.description.value.trim(), notes: f.notes.value.trim() };
+    const data = { kind: f.kind.value, code, notes: f.notes.value.trim(), description: "" };
     if (editingRef) Object.assign(p.refs.find((r) => r.id === editingRef), data);
     else p.refs.push(normalizeRef(data));
+    // Description and shared notes live in the shared list, used by every project.
+    let lib = libEntry(code);
+    if (!lib) { lib = normalizeRef({ kind: data.kind, code }); db.library.push(lib); }
+    Object.assign(lib, { kind: data.kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim() });
     flashCode = code;
-    commit(["refs", p]); el.refDlg.close(); render(); toast("Saved");
+    commit(["library"], ["refs", p]);
+    // Other projects' files show the description too, so refresh those that use this code.
+    for (const other of db.projects) if (other !== p && other.refs.some((r) => r.code === code)) commit(["refs", other]);
+    el.refDlg.close(); render(); toast("Saved");
   }, () => {
     const p = project();
     const r = p.refs.find((x) => x.id === editingRef);
-    if (!r || !confirm(`Remove ${r.code} from this project's list? Problems that mention it keep the code.`)) return;
+    if (!r || !confirm(`Remove ${r.code} from this project's list? Its description stays in the shared list, and problems that mention it keep the code.`)) return;
     p.refs = p.refs.filter((x) => x.id !== r.id);
     commit(["refs", p]); el.refDlg.close(); render(); toast("Removed");
   });
@@ -1093,6 +1387,8 @@
   });
   $("#addProjectBtn").addEventListener("click", () => openProject(null));
   $("#guidesNav").addEventListener("click", () => showGuides());
+  $("#favNav").addEventListener("click", () => showCollection("fav"));
+  $("#recentNav").addEventListener("click", () => showCollection("recent"));
   $("#projectPills").addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-add-project")) openProject(null);
@@ -1119,6 +1415,7 @@
 
   $("#scopeBtn").addEventListener("click", () => {
     everywhere = !everywhere;
+    collection = null;
     selectedId = null;
     render();
     el.search.focus();
@@ -1126,13 +1423,16 @@
 
   el.list.addEventListener("click", (ev) => {
     const li = ev.target.closest("li[data-id]");
-    if (li && everywhere) openGlobal(li.dataset.id);
+    if (li && (everywhere || collection)) openGlobal(li.dataset.id);
     else if (li) selectProblem(li.dataset.id);
   });
 
   el.detail.addEventListener("click", (ev) => {
     const t = ev.target;
     if (t.closest("#backBtn")) { document.querySelector(".content").classList.remove("show-detail"); return; }
+    if (t.closest("#favBtn")) { toggleFavorite(); return; }
+    const exp = t.closest("[data-export]");
+    if (exp) { exp.closest("details").open = false; exportDetail(exp.dataset.export); return; }
 
     // Links between guides and problems work in both views.
     const toGuide = t.closest("[data-guide]");
@@ -1199,6 +1499,12 @@
       if (DRIVE) {
         const total = incoming.projects.reduce((n, p) => n + p.problems.length, 0);
         if (!confirm(`Add ${incoming.projects.length} projects with ${total} problems and ${incoming.guides.length} guides from this backup to your Google Drive?`)) return;
+        for (const r of incoming.library) {
+          const mine = libEntry(r.code);
+          if (!mine) db.library.push(r);
+          else { if (!mine.description) mine.description = r.description; if (!mine.notes) mine.notes = r.notes; }
+        }
+        commit(["library"]);
         for (const g of incoming.guides) {
           g.id = uid("g");
           db.guides.push(g);
@@ -1233,7 +1539,7 @@
     if (ev.key === "Escape" && document.activeElement === el.search) {
       el.search.value = query = ""; el.search.blur(); render(); return;
     }
-    if (everywhere && ev.key === "Enter" && selectedId && !ev.metaKey && !ev.ctrlKey &&
+    if ((everywhere || collection) && ev.key === "Enter" && selectedId && !ev.metaKey && !ev.ctrlKey &&
         (document.activeElement === el.search || !typing)) {
       ev.preventDefault(); openGlobal(selectedId); return;
     }
@@ -1271,6 +1577,7 @@
     driveMeta.rootId = result.rootId;
     driveMeta.guidesId = result.guidesId;
     driveMeta.imagesId = result.imagesId;
+    driveMeta.libraryId = result.libraryId;
     const guides = result.guides.map((g) => ({ ...normalizeGuide(g), id: g.driveId, driveId: g.driveId }));
     const projects = result.projects.map((p) => ({
       id: p.drive.folderId, name: p.name, description: p.description, drive: p.drive,
@@ -1280,13 +1587,27 @@
     // New items get Drive ids once saved, so match the open project by its folder id.
     const prev = db && db.projects.find((x) => x.id === db.activeProjectId);
     const wanted = prev?.drive?.folderId || prev?.id || localStorage.getItem(ACTIVE_KEY);
-    return { projects, guides, activeProjectId: projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id };
+    let library;
+    if (result.library) {
+      library = result.library.map(normalizeRef).filter((r) => r.code);
+      for (const p of projects) for (const r of p.refs) r.description = "";
+    } else {
+      // First load with the shared list: build it from the projects and save everything once.
+      library = migrateLibrary(projects);
+      needsLibrarySave = true;
+    }
+    return { projects, guides, library, activeProjectId: projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id };
   }
 
+  let needsLibrarySave = false;
   async function loadFromDrive() {
     const status = $("#signinStatus");
     const result = await SapDrive.loadAll((msg) => { status.textContent = msg; });
     db = fromDrive(result);
+    if (needsLibrarySave) {
+      needsLibrarySave = false;
+      commit(["library"], ...db.projects.map((p) => ["refs", p]));
+    }
     lastLoad = Date.now();
     if (!db.projects.length) {
       // First time: start with two empty projects.
@@ -1336,6 +1657,7 @@
       const openQ = (view === "guides" ? db.guides : project()?.problems || []).find((q) => q.id === selectedId);
       db = fromDrive(await SapDrive.loadAll());
       if (openQ?.driveId) selectedId = openQ.driveId;
+      if (needsLibrarySave) { needsLibrarySave = false; commit(["library"], ...db.projects.map((p) => ["refs", p])); }
       lastLoad = Date.now();
       setSync("saved");
       render();
@@ -1377,6 +1699,44 @@
       $("#signinStatus").textContent = e.message;
     }
   }
+
+  // ---------- sort dropdown ----------
+  const sortSelect = $("#sortSelect");
+  sortSelect.value = sortMode;
+  sortSelect.addEventListener("change", () => {
+    sortMode = sortSelect.value;
+    localStorage.setItem("sapbrain.sort", sortMode);
+    renderMain();
+  });
+
+  // ---------- light / dark ----------
+  const THEME_KEY = "sapbrain.theme";
+  function applyTheme() {
+    const saved = localStorage.getItem(THEME_KEY);
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    $("#themeBtn").textContent = dark ? "☀️ Light" : "🌙 Dark";
+  }
+  $("#themeBtn").addEventListener("click", () => {
+    localStorage.setItem(THEME_KEY, document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    applyTheme();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  applyTheme();
+
+  // ---------- stay signed in ----------
+  // Google sign-ins last about an hour. Shortly before that (or after it ran out), the next
+  // click anywhere quietly renews it, so the "Reconnect" bar rarely shows up.
+  let renewing = false;
+  document.addEventListener("click", (ev) => {
+    if (!DRIVE || !db || renewing || ev.target.closest("#reconnectBtn, #signinBtn, #signoutBtn")) return;
+    if (SapDrive.expiresIn() > 10 * 60 * 1000) return;
+    renewing = true;
+    SapDrive.signIn()
+      .then(() => { flush(); setSync(queue.length ? "saving" : "saved"); })
+      .catch(() => { /* the Reconnect bar stays as fallback */ })
+      .finally(() => { renewing = false; });
+  }, true);
 
   start();
 })();

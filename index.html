@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611280033">
+<link rel="stylesheet" href="styles.css?v=202611280044">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -44,6 +44,8 @@
       <div class="nav-label">Not tied to a project</div>
       <ul class="filter-list projects">
         <li id="guidesNav"><span class="pname">📘 How-to guides</span><span class="count" id="guidesCount"></span></li>
+        <li id="favNav"><span class="pname">⭐ Favorites</span><span class="count" id="favCount"></span></li>
+        <li id="recentNav"><span class="pname">🕘 Recently opened</span><span class="count"></span></li>
       </ul>
 
       <div class="nav-label">Module</div>
@@ -56,6 +58,7 @@
     </nav>
 
     <div class="sidebar-foot">
+      <button class="btn ghost small" id="themeBtn" title="Switch light / dark">🌙 Dark</button>
       <button class="btn ghost small" id="exportBtn">Export backup</button>
       <label class="btn ghost small">Import<input type="file" id="importInput" accept=".json" hidden></label>
       <button class="btn ghost small" id="resetBtn" title="Replace everything with the sample data">Reset</button>
@@ -96,7 +99,16 @@
     <!-- Problems view -->
     <div class="content" id="problemsView">
       <section class="list-pane">
-        <div class="list-head" id="resultCount"></div>
+        <div class="list-head">
+          <span id="resultCount"></span>
+          <select id="sortSelect" title="Sort">
+            <option value="best">Sort: best match / newest</option>
+            <option value="newest">Sort: newest first</option>
+            <option value="oldest">Sort: oldest first</option>
+            <option value="az">Sort: A–Z</option>
+            <option value="changed">Sort: last changed</option>
+          </select>
+        </div>
         <ul id="list" class="entry-list"></ul>
       </section>
       <section class="detail-pane" id="detail"></section>
@@ -107,7 +119,7 @@
       <div class="list-head" id="refCount"></div>
       <table class="ref-table">
         <thead>
-          <tr><th style="width:120px">Type</th><th style="width:190px">Code</th><th>What it's for</th><th>My notes</th><th style="width:110px">Used in</th></tr>
+          <tr><th style="width:110px">Type</th><th style="width:170px">Code</th><th>What it's for <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">this project</span></th><th style="width:100px">Used in</th></tr>
         </thead>
         <tbody id="refRows"></tbody>
       </table>
@@ -126,10 +138,13 @@
       <label>Title
         <input name="title" required placeholder="Short summary you'd search for later">
       </label>
+      <div class="similar" hidden></div>
       <div class="row">
-        <label>Modules <small>comma-separated</small>
-          <input name="modules" placeholder="SD, FI">
-        </label>
+        <div class="field">
+          <span class="field-label">Modules <small>click to select</small></span>
+          <input name="modules" type="hidden">
+          <div class="module-picker"></div>
+        </div>
         <label>Keywords / tags
           <input name="tags" placeholder="month-end, account determination">
         </label>
@@ -202,10 +217,13 @@
       <label>Title
         <input name="title" required placeholder="e.g. Schedule a background job">
       </label>
+      <div class="similar" hidden></div>
       <div class="row">
-        <label>Modules <small>comma-separated</small>
-          <input name="modules" placeholder="BC, SD">
-        </label>
+        <div class="field">
+          <span class="field-label">Modules <small>click to select</small></span>
+          <input name="modules" type="hidden">
+          <div class="module-picker"></div>
+        </div>
         <label>Keywords / tags
           <input name="tags" placeholder="job, batch">
         </label>
@@ -267,11 +285,15 @@
           <input name="code" required placeholder="VKOA / VBRK" class="mono">
         </label>
       </div>
-      <label>What it's for
+      <p class="hint">“What it's for” and “Notes” are shared: write them once and every project shows them.</p>
+      <label>What it's for <small>shared with all projects</small>
         <input name="description" placeholder="Revenue account determination">
       </label>
-      <label>My notes <small>key fields, tips, gotchas</small>
-        <textarea name="notes" rows="4"></textarea>
+      <label>Notes <small>shared: key fields, tips, gotchas</small>
+        <textarea name="sharedNotes" rows="3"></textarea>
+      </label>
+      <label>Notes for this project only <small>e.g. client-specific settings, Z-tables</small>
+        <textarea name="notes" rows="2"></textarea>
       </label>
     </div>
     <footer class="dlg-foot">
@@ -311,10 +333,10 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="config.js?v=202611280033"></script>
-<script src="seed.js?v=202611280033"></script>
-<script src="markdown.js?v=202611280033"></script>
-<script src="drive.js?v=202611280033"></script>
-<script src="app.js?v=202611280033"></script>
+<script src="config.js?v=202611280044"></script>
+<script src="seed.js?v=202611280044"></script>
+<script src="markdown.js?v=202611280044"></script>
+<script src="drive.js?v=202611280044"></script>
+<script src="app.js?v=202611280044"></script>
 </body>
 </html>

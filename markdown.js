@@ -41,6 +41,7 @@ window.SapMarkdown = (() => {
         `status: ${q.status}`,
         `solved_on: ${q.solvedOn || ""}`,
       ] : []),
+      ...(q.favorite ? ["favorite: yes"] : []),
       `created: ${q.created || ""}`,
       `updated: ${q.updated || ""}`,
       "---",
@@ -88,6 +89,7 @@ window.SapMarkdown = (() => {
   function docFromMarkdown(text, sections) {
     const { meta, body } = parseFrontMatter(String(text || "").replace(/\r\n/g, "\n"));
     const q = { title: meta.title || "", created: meta.created || "", updated: meta.updated || "", images: [] };
+    q.favorite = /^(yes|true)$/i.test(meta.favorite || "");
     if (meta.status !== undefined) {
       q.ticket = meta.ticket || "";
       q.status = meta.status;
@@ -140,14 +142,15 @@ window.SapMarkdown = (() => {
   const cell = (s) => String(s || "").replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>").trim();
   const uncell = (s) => String(s || "").trim().replace(/<br\s*\/?>/gi, "\n").replace(/\\\|/g, "|");
 
-  function refsToMarkdown(refs, projectName) {
+  // Project files: "Notes for this project". The shared file (all projects) passes its own title/label.
+  function refsToMarkdown(refs, projectName, notesLabel = "Notes for this project", title) {
     const rows = [...refs]
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
       .map((r) => `| ${r.kind === "table" ? "Table" : "Transaction"} | ${cell(r.code)} | ${cell(r.description)} | ${cell(r.notes)} |`);
     return [
-      `# Transactions & tables: ${oneLine(projectName)}`,
+      title || `# Transactions & tables: ${oneLine(projectName)}`,
       "",
-      "| Type | Code | What it's for | My notes |",
+      `| Type | Code | What it's for | ${notesLabel} |`,
       "|---|---|---|---|",
       ...rows,
       "",
