@@ -56,7 +56,8 @@ window.SapMarkdown = (() => {
       body.push(`## ${heading}`, "");
       if (STEP_FIELDS.includes(key)) {
         const steps = val.split("\n").map((l) => l.trim()).filter(Boolean);
-        body.push(steps.length > 1 ? steps.map((l, i) => `${i + 1}. ${l}`).join("\n") : guard(val));
+        const ownFormat = /^\s*([-*•]\s|\d+[.)]\s|\||#{1,4}\s)/m.test(val);
+        body.push(steps.length > 1 && !ownFormat ? steps.map((l, i) => `${i + 1}. ${l}`).join("\n") : guard(val));
       } else if (key === "code") {
         const longest = Math.max(0, ...(val.match(/`+/g) || []).map((m) => m.length));
         const fence = "`".repeat(Math.max(3, longest + 1));
@@ -125,7 +126,9 @@ window.SapMarkdown = (() => {
         }
         q.code = ls.join("\n").replace(/^\n+|\s+$/g, "");
       } else if (STEP_FIELDS.includes(key)) {
-        q[key] = ls.map((l) => l.replace(/^\s*\d+[.)]\s+/, "")).join("\n").trim();
+        const filled = ls.filter((l) => l.trim());
+        const allNumbered = filled.length > 1 && filled.every((l) => /^\s*\d+[.)]\s+/.test(l));
+        q[key] = (allNumbered ? ls.map((l) => l.replace(/^\s*\d+[.)]\s+/, "")) : ls).join("\n").trim();
       } else {
         q[key] = ls.join("\n").trim();
       }

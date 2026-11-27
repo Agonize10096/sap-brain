@@ -675,13 +675,14 @@
   const statusChip = (q, always) => (always || q.status !== "solved")
     ? `<span class="chip status-${q.status}">${STATUSES[q.status]}</span>` : "";
 
+  // asSteps: plain lines become numbered steps; text with its own lists/tables is shown as written.
   function sectionHTML(cls, title, text, asSteps) {
     if (!String(text || "").trim()) return "";
     const ls = lines(text);
-    const body = asSteps && ls.length > 1
-      ? `<ol>${ls.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>`
-      : `<p>${esc(text)}</p>`;
-    return `<div class="section ${cls}"><h3>${title}</h3>${body}</div>`;
+    const body = asSteps && ls.length > 1 && !SapFormat.hasBlocks(text)
+      ? `<ol>${ls.map((l) => `<li>${SapFormat.inline(l)}</li>`).join("")}</ol>`
+      : SapFormat.block(text);
+    return `<div class="section ${cls}"><h3>${title}</h3><div class="md">${body}</div></div>`;
   }
 
   function renderDetail() {
@@ -732,7 +733,7 @@
       ${sectionHTML("symptom", "Problem", q.problem)}
       ${sectionHTML("cause", "Root cause", q.cause)}
       ${sectionHTML("fix", "How I solved it", q.solution, true)}
-      ${sectionHTML("", "Notes", q.notes, true)}
+      ${sectionHTML("", "Notes", q.notes)}
       ${shotsHTML(q)}
       ${q.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
           <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(q.code)}</pre></div></div>` : ""}
@@ -886,6 +887,82 @@
       hits.map((h) => `<a data-open="${h.key}">${esc(h.item.title)} <span class="proj">${esc(h.where)}</span></a>`).join("") : "";
   }
 
+  // ---------- formatting toolbar for text fields ----------
+  const FORMAT_FIELDS = ["problem", "cause", "solution", "notes", "purpose", "steps"];
+  const TOOLS = [
+    ["bold", "<b>B</b>", "Bold (Cmd+B)"],
+    ["italic", "<i>I</i>", "Italic (Cmd+I)"],
+    ["code", "<code>T</code>", "Transaction / code style"],
+    ["bullet", "• List", "Bullet list"],
+    ["number", "1. List", "Numbered list"],
+    ["link", "🔗 Link", "Link"],
+    ["table", "▦ Table", "Insert a small table"],
+  ];
+
+  function applyTool(ta, tool) {
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    const sel = value.slice(a, b);
+    let insert, caretFrom, caretTo;
+    const wrap = (left, right, placeholder) => {
+      const text = sel || placeholder;
+      insert = left + text + right;
+      caretFrom = a + left.length; caretTo = caretFrom + text.length;
+    };
+    const lineStart = value.lastIndexOf("\n", a - 1) + 1;
+    if (tool === "bold") wrap("**", "**", "bold text");
+    else if (tool === "italic") wrap("*", "*", "italic text");
+    else if (tool === "code") wrap("`", "`", "VKOA");
+    else if (tool === "link") {
+      const url = prompt("Link address (https://…)", "https://");
+      if (!url || url === "https://") return;
+      wrap("[", `](${url.trim()})`, "link text");
+    } else if (tool === "table") {
+      const t = "| Column 1 | Column 2 |\n|---|---|\n| value | value |\n";
+      insert = (a > 0 && value[a - 1] !== "\n" ? "\n" : "") + t;
+      caretFrom = caretTo = a + insert.length;
+    } else {
+      // Lists: prefix every selected line (or the current line).
+      const from = lineStart;
+      const to = b > a ? b : (value.indexOf("\n", a) === -1 ? value.length : value.indexOf("\n", a));
+      const block = value.slice(from, to).split("\n");
+      const done = block.map((l, i) => (tool === "bullet" ? "- " : `${i + 1}. `) + l.replace(/^\s*([-*•]|\d+[.)])\s+/, "")).join("\n");
+      ta.setRangeText(done, from, to, "end");
+      ta.focus();
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    ta.setRangeText(insert, a, b, "end");
+    ta.setSelectionRange(caretFrom, caretTo);
+    ta.focus();
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  for (const form of [el.problemForm, el.guideForm]) {
+    for (const name of FORMAT_FIELDS) {
+      const ta = form.elements[name];
+      if (!ta || ta.tagName !== "TEXTAREA") continue;
+      // A <label> would forward clicks to the first button, so turn it into a plain block.
+      const lab = ta.closest("label");
+      if (lab) {
+        const d = document.createElement("div");
+        d.className = "lbl";
+        while (lab.firstChild) d.appendChild(lab.firstChild);
+        lab.replaceWith(d);
+      }
+      const bar = document.createElement("div");
+      bar.className = "fmt-bar";
+      bar.innerHTML = TOOLS.map(([t, label, tip]) => `<button type="button" data-fmt="${t}" title="${tip}">${label}</button>`).join("");
+      bar.addEventListener("mousedown", (ev) => ev.preventDefault()); // keep the text selection
+      bar.addEventListener("click", (ev) => { const b = ev.target.closest("[data-fmt]"); if (b) applyTool(ta, b.dataset.fmt); });
+      ta.before(bar);
+      ta.addEventListener("keydown", (ev) => {
+        if (!(ev.metaKey || ev.ctrlKey)) return;
+        if (ev.key === "b") { ev.preventDefault(); applyTool(ta, "bold"); }
+        if (ev.key === "i") { ev.preventDefault(); applyTool(ta, "italic"); }
+      });
+    }
+  }
+
   // Screenshot editing inside the problem / guide dialogs.
   let editShots = [];
   let removedShots = [];
@@ -1032,7 +1109,7 @@
       </div>
       ${remember(`g::${g.id}`)}${sectionHTML("", "When to use", g.purpose)}
       ${sectionHTML("steps", "Steps", g.steps, true)}
-      ${sectionHTML("", "Notes / tips", g.notes, true)}
+      ${sectionHTML("", "Notes / tips", g.notes)}
       ${shotsHTML(g)}
       ${g.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
           <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(g.code)}</pre></div></div>` : ""}
