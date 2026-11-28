@@ -180,6 +180,7 @@ window.SapI18n = (() => {
     "Markdown for a ticket or handover": "Markdown für ein Ticket oder eine Übergabe",
     "Copy as ticket note": "Als Ticket-Notiz kopieren",
     "Edit": "Bearbeiten",
+    "← Back to list": "← Zurück zur Liste",
     "✓ Solved {date}": "✓ Gelöst {date}",
     "Date": "Datum",
     "Opened {date}": "Eröffnet {date}",

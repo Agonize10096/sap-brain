@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611281121">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css?v=202611281414">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -27,15 +29,17 @@
   <button class="btn small" id="reconnectBtn">Reconnect</button>
 </div>
 
+<header class="shell">
+  <div class="shell-brand">
+    <div class="logo">S</div>
+    <span class="shell-name">SAP Brain</span>
+    <span class="shell-sub">Solved problems by project</span>
+  </div>
+  <span id="syncStatus" class="sync"></span>
+</header>
+
 <div class="app">
   <aside class="sidebar">
-    <div class="brand">
-      <div class="logo">S</div>
-      <div>
-        <div class="brand-name">SAP Brain</div>
-        <div class="brand-sub">Solved problems by project</div>
-      </div>
-    </div>
 
     <nav>
       <div class="nav-label">Projects</div>
@@ -75,7 +79,6 @@
       <div class="project-title">
         <h1 id="projectName"></h1>
         <button class="btn ghost small" id="editProjectBtn">Rename</button>
-        <span id="syncStatus" class="sync"></span>
       </div>
       <p id="projectDesc" class="project-desc"></p>
       <div class="tabs" role="tablist">
@@ -340,12 +343,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="i18n.js?v=202611281121"></script>
-<script src="config.js?v=202611281121"></script>
-<script src="seed.js?v=202611281121"></script>
-<script src="markdown.js?v=202611281121"></script>
-<script src="format.js?v=202611281121"></script>
-<script src="drive.js?v=202611281121"></script>
-<script src="app.js?v=202611281121"></script>
+<script src="i18n.js?v=202611281414"></script>
+<script src="config.js?v=202611281414"></script>
+<script src="seed.js?v=202611281414"></script>
+<script src="markdown.js?v=202611281414"></script>
+<script src="format.js?v=202611281414"></script>
+<script src="drive.js?v=202611281414"></script>
+<script src="app.js?v=202611281414"></script>
 </body>
 </html>

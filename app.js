@@ -583,7 +583,8 @@
       .ref-box{display:inline-block;vertical-align:top;width:46%;margin-right:3%} .ref-box h4{font-size:9pt;color:#667085;margin:8px 0 4px}
       .ref-line{margin:2px 0} .ref-desc{color:#667085;font-size:9pt}
       pre{background:#f3f5f8;border:1px solid #dde;padding:8px;font-size:9pt;white-space:pre-wrap}
-      .section{margin-bottom:6px} .stamp{color:#888;font-size:9pt;margin-top:14px}`;
+      .section{margin-bottom:6px} .stamp{color:#888;font-size:9pt;margin-top:14px}
+      .facts{display:flex;flex-wrap:wrap;gap:6px 28px;margin:8px 0} .f-l{display:block;color:#667085;font-size:9pt} .f-v{font-weight:600}`;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(item.title)}</title><style>${css}</style></head>
       <body><div style="color:#667085;font-size:9pt">SAP Brain · ${esc(where)}</div>${clone.innerHTML}</body></html>`;
     const safe = item.title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "SAP Brain";
@@ -712,7 +713,8 @@
       .filter((r) => r.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
 
     el.detail.innerHTML = `
-      <button class="btn ghost small back-btn" id="backBtn">← Back to list</button>
+      <button class="btn ghost small back-btn" id="backBtn">${t("← Back to list")}</button>
+      <div class="obj-header">
       <div class="detail-head">
         <h1>${esc(q.title)}</h1>
         <div class="detail-actions">
@@ -722,13 +724,13 @@
           <button class="btn small" id="editBtn">${t("Edit")} <kbd>E</kbd></button>
         </div>
       </div>
-      <div class="detail-meta">
-        ${q.status === "solved"
-          ? `<span class="chip status-solved" title="${t("Date solved")}">${t("✓ Solved {date}", { date: esc(q.solvedOn) })}</span>`
-          : `${statusChip(q, true)}<span class="chip" title="${t("Date")}">${t(q.status === "open" ? "Opened {date}" : "Since {date}", { date: esc(q.solvedOn) })}</span>`}
-        ${q.ticket ? `<span class="chip ticket" title="${t("Ticket")}">🎫 ${esc(q.ticket)}</span>` : ""}
-        ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
-        ${q.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
+      <div class="facts">
+        <div><span class="f-l">${t("Status")}</span><span class="f-v st-${q.status}">${t(STATUSES[q.status])}</span></div>
+        <div><span class="f-l">${t("Ticket")}</span><span class="f-v mono">${q.ticket ? esc(q.ticket) : "—"}</span></div>
+        <div><span class="f-l">${t(q.status === "solved" ? "Date solved" : "Date")}</span><span class="f-v">${esc(q.solvedOn)}</span></div>
+        <div><span class="f-l">${t("Modules")}</span><span class="f-v">${q.modules.length ? esc(q.modules.join(", ")) : "—"}</span></div>
+      </div>
+      ${q.tags.length ? `<div class="detail-meta">${q.tags.map((tag) => `<span class="chip">#${esc(tag)}</span>`).join("")}</div>` : ""}
       </div>
       <div class="refs">
         <div class="ref-box"><h4>${t("Transactions")}</h4>${refLines(q.tcodes)}</div>
@@ -1098,7 +1100,8 @@
     for (const p of db.projects) for (const q of p.problems) if (sharesCode(g, q)) relatedProblems.push({ p, q });
 
     el.detail.innerHTML = `
-      <button class="btn ghost small back-btn" id="backBtn">← Back to list</button>
+      <button class="btn ghost small back-btn" id="backBtn">${t("← Back to list")}</button>
+      <div class="obj-header">
       <div class="detail-head">
         <h1>📘 ${esc(g.title)}</h1>
         <div class="detail-actions">
@@ -1110,7 +1113,8 @@
       </div>
       <div class="detail-meta">
         ${g.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
-        ${g.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
+        ${g.tags.map((tag) => `<span class="chip">#${esc(tag)}</span>`).join("")}
+      </div>
       </div>
       <div class="refs">
         <div class="ref-box"><h4>${t("Transactions")}</h4>${refLines(g.tcodes)}</div>
