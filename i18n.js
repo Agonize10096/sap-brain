@@ -20,6 +20,8 @@ window.SapI18n = (() => {
     "+ Add project": "+ Projekt hinzufügen",
     "Add project": "Projekt hinzufügen",
     "Not tied to a project": "Projektunabhängig",
+    "Library": "Bibliothek",
+    "🌐 General (all projects)": "🌐 Allgemein (alle Projekte)",
     "📘 How-to guides": "📘 Anleitungen",
     "⭐ Favorites": "⭐ Favoriten",
     "🕘 Recently opened": "🕘 Zuletzt geöffnet",

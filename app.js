@@ -1115,16 +1115,35 @@
       selectedId = null;
       return;
     }
+    // Group under headings: general guides first, then each project (in sidebar order).
+    // The list keeps the chosen sort inside each group.
+    const groupOf = (g) => {
+      const ps = guideProjects(g);
+      return ps.length
+        ? { key: ps.map(projKey).join("|"), label: ps.map((p) => p.name).join(", "), rank: 1 + Math.min(...ps.map((p) => db.projects.indexOf(p))) }
+        : { key: "general", label: t("🌐 General (all projects)"), rank: 0 };
+    };
+    const groups = new Map();
+    for (const g of visible) {
+      const info = groupOf(g);
+      if (!groups.has(info.key)) groups.set(info.key, { ...info, items: [] });
+      groups.get(info.key).items.push(g);
+    }
+    const ordered = [...groups.values()].sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+    visible = ordered.flatMap((gr) => gr.items);
+
     if (!visible.some((g) => g.id === selectedId)) selectedId = visible[0].id;
-    el.list.innerHTML = visible.map((g) => `
+    const item = (g) => `
       <li data-id="${g.id}" class="${g.id === selectedId ? "active" : ""}">
         <div class="entry-title">📘 ${g.favorite ? "⭐ " : ""}${highlight(g.title, toks)}</div>
         <div class="entry-meta">
-          ${scopeChips(g)}
           ${g.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
           ${g.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
         </div>
-      </li>`).join("");
+      </li>`;
+    el.list.innerHTML = ordered.map((gr) =>
+      `<li class="group-head${gr.key === "general" ? " general" : ""}">${esc(gr.label)} <span class="count">${gr.items.length}</span></li>` +
+      gr.items.map(item).join("")).join("");
   }
 
   function renderGuideDetail() {

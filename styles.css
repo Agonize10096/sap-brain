@@ -671,3 +671,12 @@ body, button, input, select, textarea { font-family: var(--font); }
 #scopeSection[hidden] { display: none; }
 #projectGuidesBtn { margin-left: auto; }
 .guides-view #projectGuidesBtn { display: none; }
+
+/* guide list headings */
+.entry-list li.group-head {
+  cursor: default; padding: 8px 16px; background: var(--hover); border-left: 0;
+  font-size: 12px; font-weight: 700; color: var(--accent-ink); text-transform: uppercase; letter-spacing: .04em;
+}
+.entry-list li.group-head.general { color: var(--muted); }
+.entry-list li.group-head:hover { background: var(--hover); }
+.entry-list li.group-head .count { font-weight: 500; color: var(--muted); margin-left: 4px; }
