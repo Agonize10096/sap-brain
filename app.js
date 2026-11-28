@@ -386,11 +386,10 @@
 
     $("#scopeSection").hidden = !inGuides || inColl;
     if (inGuides && !inColl) {
-      if (guideScope && guideScope !== "general" && !projByKey(guideScope)) guideScope = null;
+      if (guideScope && !projByKey(guideScope)) guideScope = null;
       const n = (fn) => db.guides.filter(fn).length;
       $("#scopeFilter").innerHTML =
         `<li data-scope="" class="${!guideScope ? "active" : ""}"><span>${t("All")}</span><span class="count">${db.guides.length}</span></li>` +
-        `<li data-scope="general" class="${guideScope === "general" ? "active" : ""}"><span>${t("🌐 General")}</span><span class="count">${n(isGeneral)}</span></li>` +
         db.projects.map((x) => `<li data-scope="${esc(projKey(x))}" class="${guideScope === projKey(x) ? "active" : ""}"><span class="pname">${esc(x.name)}</span><span class="count">${n((g) => appliesTo(g, x))}</span></li>`).join("");
     }
     const forThis = db.guides.filter((g) => appliesTo(g, p)).length;
