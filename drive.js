@@ -20,6 +20,7 @@ window.SapDrive = (() => {
   const CACHE_KEY = "sapbrain.drivecache.v1";
   const TAG = "sapbrain"; // appProperties key marking what each file is
 
+  const tr = (s, v) => (window.SapI18n ? SapI18n.t(s, v) : s);
   let token = null;
   let tokenExpires = 0;
   let tokenClient = null;
@@ -33,7 +34,7 @@ window.SapDrive = (() => {
       s.src = "https://accounts.google.com/gsi/client";
       s.async = true;
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error("Could not load Google sign-in. Check the internet connection."));
+      s.onerror = () => reject(new Error(tr("Could not load Google sign-in. Check the internet connection.")));
       document.head.appendChild(s);
     });
   }
@@ -48,7 +49,7 @@ window.SapDrive = (() => {
         if (!p) return;
         if (resp.error) return p.reject(new Error(resp.error_description || resp.error));
         if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE)) {
-          return p.reject(new Error("SAP Brain needs permission to save files in your Google Drive. Please sign in again and tick the Drive box."));
+          return p.reject(new Error(tr("SAP Brain needs permission to save files in your Google Drive. Please sign in again and tick the Drive box.")));
         }
         token = resp.access_token;
         tokenExpires = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
@@ -56,7 +57,7 @@ window.SapDrive = (() => {
       },
       error_callback: (err) => {
         const p = pendingAuth; pendingAuth = null;
-        if (p) p.reject(new Error(err.type === "popup_closed" ? "Sign-in window was closed." : "Sign-in failed (" + err.type + ")."));
+        if (p) p.reject(new Error(err.type === "popup_closed" ? tr("Sign-in window was closed.") : tr("Sign-in failed ({type}).", { type: err.type })));
       },
     });
   }
@@ -186,7 +187,7 @@ window.SapDrive = (() => {
 
   // Reads everything into { projects: [...] }. Creates the SAP Brain folder on first use.
   async function loadAll(onProgress = () => {}) {
-    onProgress("Looking for your SAP Brain folder…");
+    onProgress(tr("Looking for your SAP Brain folder…"));
     const files = await listAll();
     const byParent = new Map();
     for (const f of files) for (const p of f.parents || []) {
@@ -198,7 +199,7 @@ window.SapDrive = (() => {
     let root = roots[0];
     const firstRun = !root;
     if (!root) {
-      onProgress("Creating the SAP Brain folder in your Drive…");
+      onProgress(tr("Creating the SAP Brain folder in your Drive…"));
       root = await createFolder("SAP Brain", null, "root");
     }
 
@@ -236,7 +237,7 @@ window.SapDrive = (() => {
     await pool(jobs, 6, async (j) => {
       j.apply(await download(j.file));
       done++;
-      if (jobs.length > 5) onProgress(`Loading your notes… ${done} / ${jobs.length}`);
+      if (jobs.length > 5) onProgress(tr("Loading your notes… {done} / {total}", { done, total: jobs.length }));
     });
 
     // Forget cached files that no longer exist.

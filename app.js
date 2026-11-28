@@ -2,6 +2,7 @@
   "use strict";
 
   const STORE_KEY = "sapbrain.v2";
+  const t = (text, vars) => SapI18n.t(text, vars);
   const OLD_KEY = "sapbrain.entries.v1";
 
   // Plain-language words → SAP terms, so "invoice not posting" finds billing problems.
@@ -166,11 +167,11 @@
     const s = $("#syncStatus");
     const n = queue.length;
     const text = {
-      local: "Demo mode: saved in this browser only",
-      saved: "✓ Saved to Google Drive",
-      saving: `Saving to Google Drive…${n > 1 ? ` (${n})` : ""}`,
-      error: `Not saved yet: retrying${n ? ` (${n} waiting)` : ""}`,
-      signedout: n ? `Not connected: ${n} ${n === 1 ? "change" : "changes"} waiting` : "Not connected to Google Drive",
+      local: t("Demo mode: saved in this browser only"),
+      saved: t("✓ Saved to Google Drive"),
+      saving: t("Saving to Google Drive…") + (n > 1 ? ` (${n})` : ""),
+      error: t("Not saved yet: retrying") + (n ? " " + t("({n} waiting)", { n }) : ""),
+      signedout: n ? t(n === 1 ? "Not connected: 1 change waiting" : "Not connected: {n} changes waiting", { n }) : t("Not connected to Google Drive"),
     }[state];
     s.textContent = text;
     s.className = "sync " + state;
@@ -355,14 +356,14 @@
       `<button class="pill ${!inGuides && x.id === p.id ? "active" : ""}" data-project="${x.id}">${esc(x.name)}
          <span class="count">${x.problems.length}</span></button>`).join("") +
       `<button class="pill ${inGuides ? "active" : ""}" data-guides>📘 Guides <span class="count">${db.guides.length}</span></button>` +
-      `<button class="pill add" data-add-project title="Add project">+</button>`;
+      `<button class="pill add" data-add-project title="${t("Add project")}">+</button>`;
 
     const items = inGuides ? db.guides : p.problems;
     const mods = new Map();
     for (const q of items) for (const m of q.modules) mods.set(m, (mods.get(m) || 0) + 1);
     if (moduleFilter && !mods.has(moduleFilter)) moduleFilter = null;
     el.moduleFilter.innerHTML =
-      `<li data-module="" class="${!moduleFilter ? "active" : ""}"><span>All modules</span><span class="count">${items.length}</span></li>` +
+      `<li data-module="" class="${!moduleFilter ? "active" : ""}"><span>${t("All modules")}</span><span class="count">${items.length}</span></li>` +
       [...mods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m, c]) =>
         `<li data-module="${esc(m)}" class="${moduleFilter === m ? "active" : ""}"><span>${esc(m)}</span><span class="count">${c}</span></li>`).join("");
 
@@ -371,31 +372,31 @@
       const cnt = (st) => p.problems.filter((q) => q.status === st).length;
       el.statusFilter = el.statusFilter || $("#statusFilter");
       $("#statusFilter").innerHTML =
-        `<li data-status="" class="${!statusFilter ? "active" : ""}"><span>All</span><span class="count">${p.problems.length}</span></li>` +
+        `<li data-status="" class="${!statusFilter ? "active" : ""}"><span>${t("All")}</span><span class="count">${p.problems.length}</span></li>` +
         Object.entries(STATUSES).map(([k, label]) =>
-          `<li data-status="${k}" class="${statusFilter === k ? "active" : ""}"><span><span class="dot status-dot-${k}"></span>${label}</span><span class="count">${cnt(k)}</span></li>`).join("");
+          `<li data-status="${k}" class="${statusFilter === k ? "active" : ""}"><span><span class="dot status-dot-${k}"></span>${t(label)}</span><span class="count">${cnt(k)}</span></li>`).join("");
     }
 
     if (inColl) {
-      el.projectName.textContent = collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened";
-      el.projectDesc.textContent = "From all projects and how-to guides.";
+      el.projectName.textContent = t(collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened");
+      el.projectDesc.textContent = t("From all projects and how-to guides.");
       document.title = `${el.projectName.textContent} · SAP Brain`;
       el.problemsView.hidden = false;
       el.refsView.hidden = true;
       el.refKindFilter.hidden = true;
-      el.search.placeholder = "Filter this list…";
+      el.search.placeholder = t("Filter this list…");
       renderMain();
       return;
     }
 
     if (inGuides) {
-      el.projectName.textContent = "📘 How-to guides";
-      el.projectDesc.textContent = "Step-by-step instructions you can use in any project.";
-      document.title = "How-to guides · SAP Brain";
+      el.projectName.textContent = t("📘 How-to guides");
+      el.projectDesc.textContent = t("Step-by-step instructions you can use in any project.");
+      document.title = `${t("📘 How-to guides").replace("📘 ", "")} · SAP Brain`;
       el.problemsView.hidden = false;
       el.refsView.hidden = true;
       el.refKindFilter.hidden = true;
-      el.search.placeholder = "Search guides: keywords or transaction…  e.g. “job”, SM36, “who changed”";
+      el.search.placeholder = t("Search guides: keywords or transaction…  e.g. “job”, SM36, “who changed”");
       renderMain();
       return;
     }
@@ -413,8 +414,8 @@
     el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
     $("#refCatFilter").hidden = tab !== "refs";
     el.search.placeholder = tab === "problems"
-      ? `Search ${p.name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA`
-      : `Search transactions & tables in ${p.name}…  e.g. VBRK, “credit”, “posting period”`;
+      ? t("Search {name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA", { name: p.name })
+      : t("Search transactions & tables in {name}…  e.g. VBRK, “credit”, “posting period”", { name: p.name });
 
     renderMain();
   }
@@ -435,15 +436,14 @@
 
   // ---------- search everywhere ----------
   function renderGlobal() {
-    el.search.placeholder = "Search ALL projects and how-to guides…  e.g. VKOA, INC-12345, “background job”";
+    el.search.placeholder = t("Search ALL projects and how-to guides…  e.g. VKOA, INC-12345, “background job”");
     const toks = tokens(query);
     if (!toks.length) {
       visible = [];
-      el.count.textContent = "Searching all projects and guides";
-      el.list.innerHTML = `<li class="empty">Type a keyword, transaction or ticket number.</li>`;
-      el.detail.innerHTML = `<div class="global-hint"><h2>🔎 Search everywhere</h2>
-        Finds problems in <b>all projects</b> and your <b>how-to guides</b> at once.<br><br>
-        Click a result to open it. Click <b>🔎 Everywhere</b> again to search only where you are.</div>`;
+      el.count.textContent = t("Searching all projects and guides");
+      el.list.innerHTML = `<li class="empty">${t("Type a keyword, transaction or ticket number.")}</li>`;
+      el.detail.innerHTML = `<div class="global-hint"><h2>${t("🔎 Search everywhere")}</h2>
+        ${t("Finds problems in <b>all projects</b> and your <b>how-to guides</b> at once.<br><br>Click a result to open it. Click <b>🔎 Everywhere</b> again to search only where you are.")}</div>`;
       return;
     }
     const results = [];
@@ -453,13 +453,13 @@
     }
     for (const g of db.guides) {
       const sc = scoreGuide(g, toks);
-      if (sc > 0) results.push({ id: `g::${g.id}`, s: sc, item: g, where: "📘 How-to guide", kind: "g" });
+      if (sc > 0) results.push({ id: `g::${g.id}`, s: sc, item: g, where: t("📘 How-to guide"), kind: "g" });
     }
     results.sort((a, b) => b.s - a.s);
     visible = results;
-    el.count.textContent = `${results.length} ${results.length === 1 ? "result" : "results"} in all projects and guides`;
+    el.count.textContent = t(results.length === 1 ? "1 result in all projects and guides" : "{n} results in all projects and guides", { n: results.length });
     if (!results.length) {
-      el.list.innerHTML = `<li class="empty">Nothing found anywhere.<br>Try a transaction or fewer words.</li>`;
+      el.list.innerHTML = `<li class="empty">${t("Nothing found anywhere.<br>Try a transaction or fewer words.")}</li>`;
       el.detail.innerHTML = "";
       return;
     }
@@ -474,15 +474,14 @@
           ${r.item.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
         </div>
       </li>`).join("");
-    el.detail.innerHTML = `<div class="global-hint"><h2>${results.length} ${results.length === 1 ? "result" : "results"}</h2>
-      Click a result to open it in its project or in How-to guides.<br>
-      With the keyboard: <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open.</div>`;
+    el.detail.innerHTML = `<div class="global-hint"><h2>${t(results.length === 1 ? "1 result" : "{n} results", { n: results.length })}</h2>
+      ${t("Click a result to open it in its project or in How-to guides.<br>With the keyboard: <kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open.")}</div>`;
   }
 
   // ---------- favorites + recently opened ----------
   const RECENT_KEY = "sapbrain.recent";
   const favBtn = (item) => `<button class="btn small fav-btn ${item.favorite ? "on" : ""}" id="favBtn"
-    title="${item.favorite ? "Remove from favorites" : "Add to favorites"}">${item.favorite ? "★" : "☆"}</button>`;
+    title="${t(item.favorite ? "Remove from favorites" : "Add to favorites")}">${item.favorite ? "★" : "☆"}</button>`;
 
   // Called while a detail is drawn; returns "" so it can sit inside the template.
   function remember(key) {
@@ -495,7 +494,7 @@
 
   function findByKey(key) {
     const [kind, pid, id] = key.split(":");
-    if (kind === "g") { const g = db.guides.find((x) => x.id === id); return g && { key, item: g, where: "📘 How-to guide", kind }; }
+    if (kind === "g") { const g = db.guides.find((x) => x.id === id); return g && { key, item: g, where: t("📘 How-to guide"), kind }; }
     const p = db.projects.find((x) => x.id === pid);
     const q = p?.problems.find((x) => x.id === id);
     return q && { key, item: q, where: p.name, kind };
@@ -504,7 +503,7 @@
   function allEntries() {
     const out = [];
     for (const p of db.projects) for (const q of p.problems) out.push({ key: `p:${p.id}:${q.id}`, item: q, where: p.name, kind: "p" });
-    for (const g of db.guides) out.push({ key: `g::${g.id}`, item: g, where: "📘 How-to guide", kind: "g" });
+    for (const g of db.guides) out.push({ key: `g::${g.id}`, item: g, where: t("📘 How-to guide"), kind: "g" });
     return out;
   }
 
@@ -526,11 +525,11 @@
     }
     if (toks.length) items = items.filter((e) => (e.kind === "g" ? scoreGuide(e.item, toks) : scoreProblem(e.item, toks)) > 0);
     visible = items.map((e) => ({ ...e, id: e.key }));
-    el.count.textContent = `${items.length} ${items.length === 1 ? "entry" : "entries"}`;
+    el.count.textContent = t(items.length === 1 ? "1 entry" : "{n} entries", { n: items.length });
     if (!items.length) {
-      el.list.innerHTML = `<li class="empty">${collection === "fav"
+      el.list.innerHTML = `<li class="empty">${t(collection === "fav"
         ? "No favorites yet.<br>Open a problem or guide and click ☆ to add it."
-        : "Nothing opened yet on this computer."}</li>`;
+        : "Nothing opened yet on this computer.")}</li>`;
       el.detail.innerHTML = "";
       return;
     }
@@ -545,9 +544,9 @@
           ${e.item.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
         </div>
       </li>`).join("");
-    el.detail.innerHTML = `<div class="global-hint"><h2>${collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened"}</h2>
-      ${collection === "fav" ? "Your starred problems and guides from all projects." : "The last 20 entries you opened on this computer."}<br>
-      Click one to open it.</div>`;
+    el.detail.innerHTML = `<div class="global-hint"><h2>${t(collection === "fav" ? "⭐ Favorites" : "🕘 Recently opened")}</h2>
+      ${t(collection === "fav" ? "Your starred problems and guides from all projects." : "The last 20 entries you opened on this computer.")}<br>
+      ${t("Click one to open it.")}</div>`;
   }
 
   function toggleFavorite() {
@@ -556,11 +555,11 @@
     item.favorite = !item.favorite;
     commit(view === "guides" ? ["guide", null, item] : ["problem", project(), item]);
     render();
-    toast(item.favorite ? "Added to favorites" : "Removed from favorites");
+    toast(t(item.favorite ? "Added to favorites" : "Removed from favorites"));
   }
 
   // ---------- export (PDF via print, Word as .doc) ----------
-  const exportMenu = () => `<details class="export-menu"><summary class="btn small">Export ▾</summary>
+  const exportMenu = () => `<details class="export-menu"><summary class="btn small">${t("Export ▾")}</summary>
     <div class="export-pop"><button type="button" data-export="pdf">📄 PDF</button><button type="button" data-export="word">📝 Word</button></div></details>`;
 
   async function exportDetail(kind) {
@@ -577,7 +576,7 @@
         img.style.cssText = "max-width:100%;border:1px solid #ccc;margin:6px 0;";
       } catch { img.remove(); }
     }
-    const where = view === "guides" ? "How-to guide" : project().name;
+    const where = view === "guides" ? t("How-to guide") : project().name;
     const css = `body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1b2430;max-width:780px;margin:24px auto;line-height:1.45}
       h1{font-size:18pt;margin:0 0 6px} h3{font-size:10pt;text-transform:uppercase;letter-spacing:.05em;color:#667085;margin:14px 0 4px}
       .chip{display:inline-block;border:1px solid #ccd;border-radius:10px;padding:0 7px;margin:0 4px 4px 0;font-size:9pt}
@@ -595,10 +594,10 @@
       a.download = `${safe}.doc`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast("Word file downloaded");
+      toast(t("Word file downloaded"));
     } else {
       const w = window.open("", "_blank");
-      if (!w) { toast("Allow pop-ups for this site to export a PDF"); return; }
+      if (!w) { toast(t("Allow pop-ups for this site to export a PDF")); return; }
       w.document.write(html + `<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script>`);
       w.document.close();
     }
@@ -656,12 +655,12 @@
     const toks = computeVisible();
     const total = project().problems.length;
     el.count.textContent = query
-      ? `${visible.length} of ${total} matching “${query}”`
-      : `${visible.length} solved ${visible.length === 1 ? "problem" : "problems"}`;
+      ? t("{n} of {total} matching “{q}”", { n: visible.length, total, q: query })
+      : t(visible.length === 1 ? "1 solved problem" : "{n} solved problems", { n: visible.length });
     if (!visible.length) {
       el.list.innerHTML = total
-        ? `<li class="empty">Nothing found.<br>Try a T-code, a table, or fewer words.</li>`
-        : `<li class="empty">No problems in this project yet.<br>Press <kbd>N</kbd> to write down the first one.</li>`;
+        ? `<li class="empty">${t("Nothing found.<br>Try a T-code, a table, or fewer words.")}</li>`
+        : `<li class="empty">${t("No problems in this project yet.<br>Press <kbd>N</kbd> to write down the first one.")}</li>`;
       selectedId = null;
       return;
     }
@@ -679,7 +678,7 @@
 
   // Only unsolved problems get a status chip, so the list stays calm.
   const statusChip = (q, always) => (always || q.status !== "solved")
-    ? `<span class="chip status-${q.status}">${STATUSES[q.status]}</span>` : "";
+    ? `<span class="chip status-${q.status}">${t(STATUSES[q.status])}</span>` : "";
 
   // asSteps: plain lines become numbered steps; text with its own lists/tables is shown as written.
   function sectionHTML(cls, title, text, asSteps) {
@@ -695,12 +694,12 @@
     const p = project();
     const q = p.problems.find((x) => x.id === selectedId);
     if (!q || !visible.includes(q)) {
-      el.detail.innerHTML = `<div class="empty">Select a problem, or press <kbd>N</kbd> to add one.</div>`;
+      el.detail.innerHTML = `<div class="empty">${t("Select a problem, or press <kbd>N</kbd> to add one.")}</div>`;
       return;
     }
     const refLines = (codes) => codes.length
       ? codes.map((c) => {
-          return `<div class="ref-line" data-ref="${esc(c)}" title="Open in Transactions & tables">
+          return `<div class="ref-line" data-ref="${esc(c)}" title="${t("Open in Transactions & tables")}">
                     <span class="chip code">${esc(c)}</span>
                     <span class="ref-desc">${esc(libDesc(c))}</span></div>`;
         }).join("")
@@ -718,34 +717,34 @@
         <h1>${esc(q.title)}</h1>
         <div class="detail-actions">
           ${favBtn(q)}
-          <button class="btn small" id="copyNoteBtn" title="Markdown for a ticket or handover">Copy as ticket note</button>
+          <button class="btn small" id="copyNoteBtn" title="${t("Markdown for a ticket or handover")}">${t("Copy as ticket note")}</button>
           ${exportMenu()}
-          <button class="btn small" id="editBtn">Edit <kbd>E</kbd></button>
+          <button class="btn small" id="editBtn">${t("Edit")} <kbd>E</kbd></button>
         </div>
       </div>
       <div class="detail-meta">
         ${q.status === "solved"
-          ? `<span class="chip status-solved" title="Date solved">✓ Solved ${esc(q.solvedOn)}</span>`
-          : `${statusChip(q, true)}<span class="chip" title="Date">${q.status === "open" ? "Opened" : "Since"} ${esc(q.solvedOn)}</span>`}
-        ${q.ticket ? `<span class="chip ticket" title="Ticket">🎫 ${esc(q.ticket)}</span>` : ""}
+          ? `<span class="chip status-solved" title="${t("Date solved")}">${t("✓ Solved {date}", { date: esc(q.solvedOn) })}</span>`
+          : `${statusChip(q, true)}<span class="chip" title="${t("Date")}">${t(q.status === "open" ? "Opened {date}" : "Since {date}", { date: esc(q.solvedOn) })}</span>`}
+        ${q.ticket ? `<span class="chip ticket" title="${t("Ticket")}">🎫 ${esc(q.ticket)}</span>` : ""}
         ${q.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
         ${q.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
       </div>
       <div class="refs">
-        <div class="ref-box"><h4>Transactions</h4>${refLines(q.tcodes)}</div>
-        <div class="ref-box"><h4>Tables</h4>${refLines(q.tables)}</div>
+        <div class="ref-box"><h4>${t("Transactions")}</h4>${refLines(q.tcodes)}</div>
+        <div class="ref-box"><h4>${t("Tables")}</h4>${refLines(q.tables)}</div>
       </div>
       ${remember(`p:${p.id}:${q.id}`)}${guidesFor(q)}
-      ${sectionHTML("symptom", "Problem", q.problem)}
-      ${sectionHTML("cause", "Root cause", q.cause)}
-      ${sectionHTML("fix", "How I solved it", q.solution, true)}
-      ${sectionHTML("", "Notes", q.notes)}
+      ${sectionHTML("symptom", t("Problem"), q.problem)}
+      ${sectionHTML("cause", t("Root cause"), q.cause)}
+      ${sectionHTML("fix", t("How I solved it"), q.solution, true)}
+      ${sectionHTML("", t("Notes"), q.notes)}
       ${shotsHTML(q)}
-      ${q.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
-          <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(q.code)}</pre></div></div>` : ""}
-      ${related.length ? `<div class="related"><h3>Related problems (same transactions / tables)</h3>
+      ${q.code ? `<div class="section"><h3>${t("Code / query")}</h3><div class="code-wrap">
+          <button class="btn small" id="copyCodeBtn">${t("Copy")}</button><pre>${esc(q.code)}</pre></div></div>` : ""}
+      ${related.length ? `<div class="related"><h3>${t("Related problems (same transactions / tables)")}</h3>
           ${related.map((r) => `<a data-id="${r.x.id}">${esc(r.x.title)}</a>`).join("")}</div>` : ""}
-      <div class="stamp">Created ${esc(q.created)} · Updated ${esc(q.updated)}</div>`;
+      <div class="stamp">${t("Created {c} · Updated {u}", { c: esc(q.created), u: esc(q.updated) })}</div>`;
   }
 
   // ---------- screenshots ----------
@@ -753,8 +752,8 @@
 
   function shotsHTML(item) {
     if (!item.images?.length) return "";
-    return `<div class="section"><h3>Screenshots</h3><div class="shots">${item.images.map((im) =>
-      `<img class="shot" alt="${esc(im.name || "Screenshot")}" ${shotSrc(im)}>`).join("")}</div></div>`;
+    return `<div class="section"><h3>${t("Screenshots")}</h3><div class="shots">${item.images.map((im) =>
+      `<img class="shot" alt="${esc(im.name || t("Screenshot"))}" ${shotSrc(im)}>`).join("")}</div></div>`;
   }
   const shotSrc = (im) => im.src ? `src="${im.src}"`
     : im.driveId && imgCache.has(im.driveId) ? `src="${imgCache.get(im.driveId)}"`
@@ -769,7 +768,7 @@
         if (!imgCache.has(id)) imgCache.set(id, URL.createObjectURL(await SapDrive.imageBlob(id)));
         img.src = imgCache.get(id);
       } catch (e) {
-        img.alt = "Screenshot: sign in again to load";
+        img.alt = t("Screenshot: sign in again to load");
         img.classList.add("missing-shot");
       }
     }
@@ -828,7 +827,7 @@
     const all = [...used].sort((a, b) => a.localeCompare(b));
     form.querySelector(".module-picker").innerHTML =
       all.map((m) => `<button type="button" class="mod-chip ${chosen.includes(m) ? "on" : ""}" data-mod="${esc(m)}">${esc(m)}</button>`).join("") +
-      `<input class="mod-add" placeholder="+ other" maxlength="12" title="Type a module and press Enter">`;
+      `<input class="mod-add" placeholder="${t("+ other")}" maxlength="12" title="${t("Type a module and press Enter")}">`;
   }
 
   function setModules(form, list) {
@@ -856,15 +855,15 @@
     });
 
     // While typing a title, show entries that look the same.
-    let t = null;
+    let timer = null;
     form.elements.title.addEventListener("input", () => {
-      clearTimeout(t);
-      t = setTimeout(() => showSimilar(form), 250);
+      clearTimeout(timer);
+      timer = setTimeout(() => showSimilar(form), 250);
     });
     form.querySelector(".similar").addEventListener("click", (ev) => {
       const a = ev.target.closest("[data-open]"); if (!a) return;
       const dlg = form.closest("dialog");
-      if (dlg.dataset.dirty && !confirm("Open the existing entry? Your unsaved changes here will be lost.")) return;
+      if (dlg.dataset.dirty && !confirm(t("Open the existing entry? Your unsaved changes here will be lost."))) return;
       dlg.close();
       openGlobal(a.dataset.open);
     });
@@ -877,7 +876,7 @@
     if (mine.size < 2) { sim.hidden = true; return; }
     const candidates = [];
     for (const p of db.projects) for (const q of p.problems) candidates.push({ key: `p:${p.id}:${q.id}`, item: q, where: p.name });
-    for (const g of db.guides) candidates.push({ key: `g::${g.id}`, item: g, where: "How-to guide" });
+    for (const g of db.guides) candidates.push({ key: `g::${g.id}`, item: g, where: t("How-to guide") });
     const hits = candidates
       .filter((c) => c.item !== editingItem)
       .map((c) => {
@@ -889,7 +888,7 @@
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
     sim.hidden = !hits.length;
-    sim.innerHTML = hits.length ? `<b>⚠️ Looks similar to something you already have:</b>` +
+    sim.innerHTML = hits.length ? `<b>${t("⚠️ Looks similar to something you already have:")}</b>` +
       hits.map((h) => `<a data-open="${h.key}">${esc(h.item.title)} <span class="proj">${esc(h.where)}</span></a>`).join("") : "";
   }
 
@@ -905,6 +904,10 @@
     ["table", "▦ Table", "Insert a small table"],
   ];
 
+  const fillBar = (bar) => {
+    bar.innerHTML = TOOLS.map(([tool, label, tip]) => `<button type="button" data-fmt="${tool}" title="${t(tip)}">${t(label)}</button>`).join("");
+  };
+
   function applyTool(ta, tool) {
     const { selectionStart: a, selectionEnd: b, value } = ta;
     const sel = value.slice(a, b);
@@ -915,16 +918,16 @@
       caretFrom = a + left.length; caretTo = caretFrom + text.length;
     };
     const lineStart = value.lastIndexOf("\n", a - 1) + 1;
-    if (tool === "bold") wrap("**", "**", "bold text");
-    else if (tool === "italic") wrap("*", "*", "italic text");
+    if (tool === "bold") wrap("**", "**", t("bold text"));
+    else if (tool === "italic") wrap("*", "*", t("italic text"));
     else if (tool === "code") wrap("`", "`", "VKOA");
     else if (tool === "link") {
-      const url = prompt("Link address (https://…)", "https://");
+      const url = prompt(t("Link address (https://…)"), "https://");
       if (!url || url === "https://") return;
-      wrap("[", `](${url.trim()})`, "link text");
+      wrap("[", `](${url.trim()})`, t("link text"));
     } else if (tool === "table") {
-      const t = "| Column 1 | Column 2 |\n|---|---|\n| value | value |\n";
-      insert = (a > 0 && value[a - 1] !== "\n" ? "\n" : "") + t;
+      const tbl = t("| Column 1 | Column 2 |\n|---|---|\n| value | value |\n");
+      insert = (a > 0 && value[a - 1] !== "\n" ? "\n" : "") + tbl;
       caretFrom = caretTo = a + insert.length;
     } else {
       // Lists: prefix every selected line (or the current line).
@@ -957,7 +960,7 @@
       }
       const bar = document.createElement("div");
       bar.className = "fmt-bar";
-      bar.innerHTML = TOOLS.map(([t, label, tip]) => `<button type="button" data-fmt="${t}" title="${tip}">${label}</button>`).join("");
+      fillBar(bar);
       bar.addEventListener("mousedown", (ev) => ev.preventDefault()); // keep the text selection
       bar.addEventListener("click", (ev) => { const b = ev.target.closest("[data-fmt]"); if (b) applyTool(ta, b.dataset.fmt); });
       ta.before(bar);
@@ -981,8 +984,8 @@
     const list = form.querySelector(".shots-list");
     list.innerHTML = editShots.length
       ? editShots.map((im, i) => `<div class="shot-thumb"><img alt="" ${shotSrc(im)}>
-          <button type="button" data-remove-shot="${i}" title="Remove screenshot">✕</button></div>`).join("")
-      : `<span class="shots-empty">No screenshots yet.</span>`;
+          <button type="button" data-remove-shot="${i}" title="${t("Remove screenshot")}">✕</button></div>`).join("")
+      : `<span class="shots-empty">${t("No screenshots yet.")}</span>`;
     hydrateShots(list);
   }
   async function addShotFiles(form, files) {
@@ -997,7 +1000,7 @@
     }
     renderShotsEdit(form);
     form.closest("dialog").dataset.dirty = "1";
-    toast(images.length === 1 ? "Screenshot added" : `${images.length} screenshots added`);
+    toast(t(images.length === 1 ? "Screenshot added" : "{n} screenshots added", { n: images.length }));
     return true;
   }
   const removedShotOps = () => removedShots.map((id) => ["trashFile", null, { id }]);
@@ -1044,7 +1047,7 @@
   function guidesFor(q) {
     const list = db.guides.filter((g) => sharesCode(q, g));
     if (!list.length) return "";
-    return `<div class="section steps guide-links"><h3>📘 How-to guides</h3>
+    return `<div class="section steps guide-links"><h3>${t("📘 How-to guides")}</h3>
       ${list.map((g) => `<a data-guide="${g.id}">${esc(g.title)}</a>`).join("")}</div>`;
   }
 
@@ -1058,12 +1061,12 @@
       .map((x) => x.x);
     const total = db.guides.length;
     el.count.textContent = query
-      ? `${visible.length} of ${total} matching “${query}”`
-      : `${visible.length} ${visible.length === 1 ? "guide" : "guides"}`;
+      ? t("{n} of {total} matching “{q}”", { n: visible.length, total, q: query })
+      : t(visible.length === 1 ? "1 guide" : "{n} guides", { n: visible.length });
     if (!visible.length) {
       el.list.innerHTML = total
-        ? `<li class="empty">Nothing found.<br>Try a transaction or fewer words.</li>`
-        : `<li class="empty">No guides yet.<br>Press <kbd>N</kbd> to write your first how-to.</li>`;
+        ? `<li class="empty">${t("Nothing found.<br>Try a transaction or fewer words.")}</li>`
+        : `<li class="empty">${t("No guides yet.<br>Press <kbd>N</kbd> to write your first how-to.")}</li>`;
       selectedId = null;
       return;
     }
@@ -1081,13 +1084,13 @@
   function renderGuideDetail() {
     const g = db.guides.find((x) => x.id === selectedId);
     if (!g || !visible.includes(g)) {
-      el.detail.innerHTML = `<div class="empty">Select a guide, or press <kbd>N</kbd> to add one.</div>`;
+      el.detail.innerHTML = `<div class="empty">${t("Select a guide, or press <kbd>N</kbd> to add one.")}</div>`;
       return;
     }
     // Descriptions come from any project's Transactions & tables list.
     const describe = libDesc;
     const refLines = (codes) => codes.length
-      ? codes.map((c) => `<div class="ref-line" data-ref="${esc(c)}" title="Find guides with ${esc(c)}">
+      ? codes.map((c) => `<div class="ref-line" data-ref="${esc(c)}" title="${t("Find guides with {code}", { code: esc(c) })}">
           <span class="chip code">${esc(c)}</span><span class="ref-desc">${esc(describe(c))}</span></div>`).join("")
       : `<span class="chip">—</span>`;
 
@@ -1100,9 +1103,9 @@
         <h1>📘 ${esc(g.title)}</h1>
         <div class="detail-actions">
           ${favBtn(g)}
-          <button class="btn small" id="copyNoteBtn" title="Copy the steps to send or paste">Copy steps</button>
+          <button class="btn small" id="copyNoteBtn" title="${t("Copy the steps to send or paste")}">${t("Copy steps")}</button>
           ${exportMenu()}
-          <button class="btn small" id="editBtn">Edit <kbd>E</kbd></button>
+          <button class="btn small" id="editBtn">${t("Edit")} <kbd>E</kbd></button>
         </div>
       </div>
       <div class="detail-meta">
@@ -1110,28 +1113,28 @@
         ${g.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}
       </div>
       <div class="refs">
-        <div class="ref-box"><h4>Transactions</h4>${refLines(g.tcodes)}</div>
-        <div class="ref-box"><h4>Tables</h4>${refLines(g.tables)}</div>
+        <div class="ref-box"><h4>${t("Transactions")}</h4>${refLines(g.tcodes)}</div>
+        <div class="ref-box"><h4>${t("Tables")}</h4>${refLines(g.tables)}</div>
       </div>
-      ${remember(`g::${g.id}`)}${sectionHTML("", "When to use", g.purpose)}
-      ${sectionHTML("steps", "Steps", g.steps, true)}
-      ${sectionHTML("", "Notes / tips", g.notes)}
+      ${remember(`g::${g.id}`)}${sectionHTML("", t("When to use"), g.purpose)}
+      ${sectionHTML("steps", t("Steps"), g.steps, true)}
+      ${sectionHTML("", t("Notes / tips"), g.notes)}
       ${shotsHTML(g)}
-      ${g.code ? `<div class="section"><h3>Code / query</h3><div class="code-wrap">
-          <button class="btn small" id="copyCodeBtn">Copy</button><pre>${esc(g.code)}</pre></div></div>` : ""}
-      ${relatedProblems.length ? `<div class="related"><h3>Problems that use the same transactions / tables</h3>
+      ${g.code ? `<div class="section"><h3>${t("Code / query")}</h3><div class="code-wrap">
+          <button class="btn small" id="copyCodeBtn">${t("Copy")}</button><pre>${esc(g.code)}</pre></div></div>` : ""}
+      ${relatedProblems.length ? `<div class="related"><h3>${t("Problems that use the same transactions / tables")}</h3>
           ${relatedProblems.slice(0, 8).map(({ p, q }) =>
             `<a data-problem="${q.id}" data-project="${p.id}">${esc(q.title)}<span class="proj">${esc(p.name)}</span></a>`).join("")}</div>` : ""}
-      <div class="stamp">Created ${esc(g.created)} · Updated ${esc(g.updated)}</div>`;
+      <div class="stamp">${t("Created {c} · Updated {u}", { c: esc(g.created), u: esc(g.updated) })}</div>`;
   }
 
   function guideNote(g) {
     const steps = lines(g.steps).map((l, i) => `${i + 1}. ${l}`).join("\n");
     const parts = [`### ${g.title}`];
     if (g.purpose) parts.push(g.purpose);
-    if (g.tcodes.length) parts.push(`**Transactions:** ${g.tcodes.join(", ")}`);
-    if (steps) parts.push(`**Steps**\n${steps}`);
-    if (g.notes) parts.push(`**Notes**\n${g.notes}`);
+    if (g.tcodes.length) parts.push(`**${t("Transactions")}:** ${g.tcodes.join(", ")}`);
+    if (steps) parts.push(`**${t("Steps")}**\n${steps}`);
+    if (g.notes) parts.push(`**${t("Notes")}**\n${g.notes}`);
     if (g.code) parts.push("```\n" + g.code + "\n```");
     return parts.join("\n\n");
   }
@@ -1145,9 +1148,9 @@
     const cats = [...new Set(p.refs.map((r) => libCat(r.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     if (refCategory && refCategory !== "-" && !cats.includes(refCategory)) refCategory = "";
     const catSel = $("#refCatFilter");
-    catSel.innerHTML = `<option value="">All categories</option>` +
+    catSel.innerHTML = `<option value="">${t("All categories")}</option>` +
       cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
-      `<option value="-">Without category</option>`;
+      `<option value="-">${t("Without category")}</option>`;
     catSel.value = refCategory;
 
     // Grouped by category (A–Z, "Without category" last); inside a group by best match or by code.
@@ -1163,13 +1166,13 @@
 
     const nT = p.refs.filter((r) => r.kind === "tcode").length;
     el.refCount.textContent = query
-      ? `${rows.length} of ${p.refs.length} matching “${query}”`
-      : `${nT} transactions · ${p.refs.length - nT} tables`;
+      ? t("{n} of {total} matching “{q}”", { n: rows.length, total: p.refs.length, q: query })
+      : `${t(nT === 1 ? "1 transaction" : "{n} transactions", { n: nT })} · ${t(p.refs.length - nT === 1 ? "1 table" : "{n} tables", { n: p.refs.length - nT })}`;
 
     if (!rows.length) {
       el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${p.refs.length
-        ? "Nothing found. Try another keyword."
-        : "No transactions or tables yet. Press <kbd>N</kbd> to add one."}</td></tr>`;
+        ? t("Nothing found. Try another keyword.")
+        : t("No transactions or tables yet. Press <kbd>N</kbd> to add one.")}</td></tr>`;
       return;
     }
     const showGroups = cats.length > 0;
@@ -1181,12 +1184,12 @@
       if (showGroups && g !== lastGroup) {
         lastGroup = g;
         const count = rows.filter((x) => libCat(x.code) === g).length;
-        head = `<tr class="group-row"><td colspan="6">${g ? `📂 ${highlight(g, toks)}` : "Without category"} <span class="count">${count}</span></td></tr>`;
+        head = `<tr class="group-row"><td colspan="6">${g ? `📂 ${highlight(g, toks)}` : t("Without category")} <span class="count">${count}</span></td></tr>`;
       }
       return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
-        <td><span class="kind ${r.kind}">${r.kind === "tcode" ? "Transaction" : "Table"}</span></td>
+        <td><span class="kind ${r.kind}">${t(r.kind === "tcode" ? "Transaction" : "Table")}</span></td>
         <td class="code-cell">${highlight(r.code, toks)}</td>
-        <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">Add a description…</span>`}</td>
+        <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">${t("Add a description…")}</span>`}</td>
         <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
         <td class="notes-cell">${highlight(r.notes, toks)}</td>
         <td>${n ? `<a class="used-link" data-used="${esc(r.code)}">${n} ${n === 1 ? "problem" : "problems"}</a>` : `<span class="missing">—</span>`}</td>
@@ -1236,21 +1239,21 @@
   function ticketNote(q) {
     const steps = (s) => lines(s).map((l, i) => `${i + 1}. ${l}`).join("\n");
     const parts = [`### ${q.title}`,
-      [q.ticket && `**Ticket:** ${q.ticket}`, `**Status:** ${STATUSES[q.status]} (${q.solvedOn})`,
-       `**Project:** ${project().name}`, `**Modules:** ${q.modules.join(", ") || "—"}`].filter(Boolean).join(" · ")];
-    if (q.problem) parts.push(`**Problem**\n${q.problem}`);
-    if (q.cause) parts.push(`**Root cause**\n${q.cause}`);
-    if (q.solution) parts.push(`**Resolution**\n${steps(q.solution)}`);
-    if (q.notes) parts.push(`**Notes**\n${q.notes}`);
-    if (q.tcodes.length) parts.push(`**Transactions:** ${q.tcodes.join(", ")}`);
-    if (q.tables.length) parts.push(`**Tables:** ${q.tables.join(", ")}`);
+      [q.ticket && `**${t("Ticket")}:** ${q.ticket}`, `**${t("Status")}:** ${t(STATUSES[q.status])} (${q.solvedOn})`,
+       `**${t("Project")}:** ${project().name}`, `**${t("Modules")}:** ${q.modules.join(", ") || "—"}`].filter(Boolean).join(" · ")];
+    if (q.problem) parts.push(`**${t("Problem")}**\n${q.problem}`);
+    if (q.cause) parts.push(`**${t("Root cause")}**\n${q.cause}`);
+    if (q.solution) parts.push(`**${t("Resolution")}**\n${steps(q.solution)}`);
+    if (q.notes) parts.push(`**${t("Notes")}**\n${q.notes}`);
+    if (q.tcodes.length) parts.push(`**${t("Transactions")}:** ${q.tcodes.join(", ")}`);
+    if (q.tables.length) parts.push(`**${t("Tables")}:** ${q.tables.join(", ")}`);
     if (q.code) parts.push("```\n" + q.code + "\n```");
     return parts.join("\n\n");
   }
 
   async function copy(text, msg) {
     try { await navigator.clipboard.writeText(text); toast(msg); }
-    catch { toast("Couldn't access the clipboard"); }
+    catch { toast(t("Couldn't access the clipboard")); }
   }
 
   // ---------- dialogs ----------
@@ -1262,7 +1265,7 @@
     // Warn before throwing away typed changes (Close, Cancel or Esc).
     form.addEventListener("input", () => { dlg.dataset.dirty = "1"; });
     const tryClose = () => {
-      if (dlg.dataset.dirty && !confirm("You have unsaved changes. Close without saving?")) return;
+      if (dlg.dataset.dirty && !confirm(t("You have unsaved changes. Close without saving?"))) return;
       dlg.close();
     };
     form.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", tryClose));
@@ -1276,7 +1279,7 @@
   function openProblem(q) {
     editingProblem = q ? q.id : null;
     const f = el.problemForm.elements;
-    $("#problemDlgTitle").textContent = q ? "Edit problem" : `New problem in ${project().name}`;
+    $("#problemDlgTitle").textContent = q ? t("Edit problem") : t("New problem in {name}", { name: project().name });
     el.problemForm.querySelector("[data-delete]").style.visibility = q ? "visible" : "hidden";
     f.title.value = q ? q.title : query;
     f.modules.value = (q ? q.modules : moduleFilter ? [moduleFilter] : []).join(", ");
@@ -1320,16 +1323,16 @@
     selectedId = q.id;
     commit(["problem", p, q], ...(added ? [["refs", p]] : []), ...(libChanged ? [["library"]] : []), ...removedShotOps());
     el.problemDlg.close(); render();
-    toast(added ? `Saved. ${added} new ${added === 1 ? "code" : "codes"} added to Transactions & tables` : "Saved");
+    toast(added ? t(added === 1 ? "Saved. 1 new code added to Transactions & tables" : "Saved. {n} new codes added to Transactions & tables", { n: added }) : t("Saved"));
   }, () => {
     const p = project();
     const q = p.problems.find((x) => x.id === editingProblem);
-    if (!q || !confirm(`Delete “${q.title}”?` + (DRIVE
+    if (!q || !confirm(t("Delete “{title}”?", { title: q.title }) + t(DRIVE
       ? " It goes to the Google Drive bin, where you can restore it for 30 days."
       : " This can't be undone (unless you exported a backup)."))) return;
     p.problems = p.problems.filter((x) => x.id !== q.id);
     q.deleted = true;
-    selectedId = null; commit(["trashProblem", p, q]); el.problemDlg.close(); render(); toast("Deleted");
+    selectedId = null; commit(["trashProblem", p, q]); el.problemDlg.close(); render(); toast(t("Deleted"));
   });
 
   // How-to guide dialog
@@ -1337,7 +1340,7 @@
   function openGuide(g) {
     editingGuide = g ? g.id : null;
     const f = el.guideForm.elements;
-    $("#guideDlgTitle").textContent = g ? "Edit how-to guide" : "New how-to guide";
+    $("#guideDlgTitle").textContent = t(g ? "Edit how-to guide" : "New how-to guide");
     el.guideForm.querySelector("[data-delete]").style.visibility = g ? "visible" : "hidden";
     f.title.value = g ? g.title : query;
     f.modules.value = (g ? g.modules : moduleFilter ? [moduleFilter] : []).join(", ");
@@ -1374,15 +1377,15 @@
     }
     selectedId = g.id;
     commit(["guide", null, g], ...removedShotOps());
-    el.guideDlg.close(); render(); toast("Saved");
+    el.guideDlg.close(); render(); toast(t("Saved"));
   }, () => {
     const g = db.guides.find((x) => x.id === editingGuide);
-    if (!g || !confirm(`Delete the guide “${g.title}”?` + (DRIVE
+    if (!g || !confirm(t("Delete the guide “{title}”?", { title: g.title }) + t(DRIVE
       ? " It goes to the Google Drive bin, where you can restore it for 30 days."
       : " This can't be undone (unless you exported a backup)."))) return;
     db.guides = db.guides.filter((x) => x.id !== g.id);
     g.deleted = true;
-    selectedId = null; commit(["trashGuide", null, g]); el.guideDlg.close(); render(); toast("Deleted");
+    selectedId = null; commit(["trashGuide", null, g]); el.guideDlg.close(); render(); toast(t("Deleted"));
   });
 
   // Transaction / table dialog
@@ -1390,7 +1393,7 @@
   function openRef(r, preset = {}) {
     editingRef = r ? r.id : null;
     const f = el.refForm.elements;
-    $("#refDlgTitle").textContent = r ? `Edit ${r.code}` : "New transaction or table";
+    $("#refDlgTitle").textContent = r ? t("Edit {code}", { code: r.code }) : t("New transaction or table");
     el.refForm.querySelector("[data-delete]").style.visibility = r ? "visible" : "hidden";
     f.kind.value = r?.kind || preset.kind || refKind || "tcode";
     f.code.value = r?.code || preset.code || "";
@@ -1410,7 +1413,7 @@
     if (!code) { f.code.focus(); return; }
     const p = project();
     const dup = p.refs.find((r) => r.code === code && r.id !== editingRef);
-    if (dup) { toast(`${code} is already in this project`); return; }
+    if (dup) { toast(t("{code} is already in this project", { code })); return; }
     const data = { kind: f.kind.value, code, notes: f.notes.value.trim(), description: "" };
     if (editingRef) Object.assign(p.refs.find((r) => r.id === editingRef), data);
     else p.refs.push(normalizeRef(data));
@@ -1425,13 +1428,13 @@
     commit(["library"], ["refs", p]);
     // Other projects' files show the description too, so refresh those that use this code.
     for (const other of db.projects) if (other !== p && other.refs.some((r) => r.code === code)) commit(["refs", other]);
-    el.refDlg.close(); render(); toast("Saved");
+    el.refDlg.close(); render(); toast(t("Saved"));
   }, () => {
     const p = project();
     const r = p.refs.find((x) => x.id === editingRef);
-    if (!r || !confirm(`Remove ${r.code} from this project's list? Its description stays in the shared list, and problems that mention it keep the code.`)) return;
+    if (!r || !confirm(t("Remove {code} from this project's list? Its description stays in the shared list, and problems that mention it keep the code.", { code: r.code }))) return;
     p.refs = p.refs.filter((x) => x.id !== r.id);
-    commit(["refs", p]); el.refDlg.close(); render(); toast("Removed");
+    commit(["refs", p]); el.refDlg.close(); render(); toast(t("Removed"));
   });
 
   // Project dialog
@@ -1439,7 +1442,7 @@
   function openProject(p) {
     editingProject = p ? p.id : null;
     const f = el.projectForm.elements;
-    $("#projectDlgTitle").textContent = p ? "Rename project" : "New project";
+    $("#projectDlgTitle").textContent = t(p ? "Rename project" : "New project");
     el.projectForm.querySelector("[data-delete]").style.visibility = p && db.projects.length > 1 ? "visible" : "hidden";
     f.name.value = p?.name || "";
     f.description.value = p?.description || "";
@@ -1461,17 +1464,17 @@
       commit(["project", p], ["refs", p]);
       el.projectDlg.close(); switchProject(p.id);
     }
-    toast("Saved");
+    toast(t("Saved"));
   }, () => {
     const p = db.projects.find((x) => x.id === editingProject);
     if (!p || db.projects.length < 2) return;
-    if (!confirm(`Delete project “${p.name}” with its ${p.problems.length} problems and ${p.refs.length} transactions/tables?` + (DRIVE
+    if (!confirm(t("Delete project “{name}” with its {p} problems and {r} transactions/tables?", { name: p.name, p: p.problems.length, r: p.refs.length }) + t(DRIVE
       ? " The project folder goes to the Google Drive bin, where you can restore it for 30 days."
       : " This can't be undone."))) return;
     db.projects = db.projects.filter((x) => x.id !== p.id);
     p.deleted = true;
     commit(["trashProject", p]);
-    el.projectDlg.close(); switchProject(db.projects[0].id); toast("Project deleted");
+    el.projectDlg.close(); switchProject(db.projects[0].id); toast(t("Project deleted"));
   });
 
   // ---------- events ----------
@@ -1537,16 +1540,16 @@
   });
 
   el.detail.addEventListener("click", (ev) => {
-    const t = ev.target;
-    if (t.closest("#backBtn")) { document.querySelector(".content").classList.remove("show-detail"); return; }
-    if (t.closest("#favBtn")) { toggleFavorite(); return; }
-    const exp = t.closest("[data-export]");
+    const tg = ev.target;
+    if (tg.closest("#backBtn")) { document.querySelector(".content").classList.remove("show-detail"); return; }
+    if (tg.closest("#favBtn")) { toggleFavorite(); return; }
+    const exp = tg.closest("[data-export]");
     if (exp) { exp.closest("details").open = false; exportDetail(exp.dataset.export); return; }
 
     // Links between guides and problems work in both views.
-    const toGuide = t.closest("[data-guide]");
+    const toGuide = tg.closest("[data-guide]");
     if (toGuide) { showGuides(toGuide.dataset.guide); return; }
-    const toProblem = t.closest("[data-problem]");
+    const toProblem = tg.closest("[data-problem]");
     if (toProblem) {
       switchProject(toProblem.dataset.project);
       tab = "problems"; selectedId = toProblem.dataset.problem;
@@ -1556,24 +1559,24 @@
 
     if (view === "guides") {
       const g = db.guides.find((x) => x.id === selectedId);
-      if (t.closest("#editBtn")) openGuide(g);
-      else if (t.closest("#copyNoteBtn")) copy(guideNote(g), "Steps copied");
-      else if (t.closest("#copyCodeBtn")) copy(g.code, "Code copied");
-      else if (t.closest(".ref-line")) { query = el.search.value = t.closest(".ref-line").dataset.ref; renderMain(); }
+      if (tg.closest("#editBtn")) openGuide(g);
+      else if (tg.closest("#copyNoteBtn")) copy(guideNote(g), t("Steps copied"));
+      else if (tg.closest("#copyCodeBtn")) copy(g.code, t("Code copied"));
+      else if (tg.closest(".ref-line")) { query = el.search.value = tg.closest(".ref-line").dataset.ref; renderMain(); }
       return;
     }
 
     const q = project().problems.find((x) => x.id === selectedId);
-    if (t.closest("#editBtn")) openProblem(q);
-    else if (t.closest("#copyNoteBtn")) copy(ticketNote(q), "Ticket note copied as Markdown");
-    else if (t.closest("#copyCodeBtn")) copy(q.code, "Code copied");
-    else if (t.closest(".ref-line")) {
-      const code = t.closest(".ref-line").dataset.ref.toUpperCase();
+    if (tg.closest("#editBtn")) openProblem(q);
+    else if (tg.closest("#copyNoteBtn")) copy(ticketNote(q), t("Ticket note copied as Markdown"));
+    else if (tg.closest("#copyCodeBtn")) copy(q.code, t("Code copied"));
+    else if (tg.closest(".ref-line")) {
+      const code = tg.closest(".ref-line").dataset.ref.toUpperCase();
       refKind = ""; flashCode = code;
       setTab("refs", code);
-    } else if (t.closest(".related a")) {
+    } else if (tg.closest(".related a")) {
       query = ""; el.search.value = ""; moduleFilter = null;
-      selectedId = t.closest("a").dataset.id; render();
+      selectedId = tg.closest("a").dataset.id; render();
     }
   });
 
@@ -1607,7 +1610,7 @@
       const incoming = normalizeDb(data);
       if (DRIVE) {
         const total = incoming.projects.reduce((n, p) => n + p.problems.length, 0);
-        if (!confirm(`Add ${incoming.projects.length} projects with ${total} problems and ${incoming.guides.length} guides from this backup to your Google Drive?`)) return;
+        if (!confirm(t("Add {p} projects with {n} problems and {g} guides from this backup to your Google Drive?", { p: incoming.projects.length, n: total, g: incoming.guides.length }))) return;
         for (const r of incoming.library) {
           const mine = libEntry(r.code);
           if (!mine) db.library.push(r);
@@ -1629,18 +1632,18 @@
           db.projects.push(p);
           commit(["project", p], ["refs", p], ...p.problems.map((q) => ["problem", p, q]));
         }
-        render(); toast("Importing… watch the save status at the top");
+        render(); toast(t("Importing… watch the save status at the top"));
         return;
       }
-      if (!confirm(`Replace all current data with this backup (${data.projects.length} projects)?`)) return;
+      if (!confirm(t("Replace all current data with this backup ({p} projects)?", { p: data.projects.length }))) return;
       db = incoming; selectedId = null; query = ""; el.search.value = "";
-      commit(); render(); toast("Backup imported");
-    } catch { toast("That file isn't a SAP Brain backup"); }
+      commit(); render(); toast(t("Backup imported"));
+    } catch { toast(t("That file isn't a SAP Brain backup")); }
     finally { ev.target.value = ""; }
   });
 
   $("#resetBtn").addEventListener("click", () => {
-    if (!confirm("Replace everything with the sample data? Export a backup first if you want to keep yours.")) return;
+    if (!confirm(t("Replace everything with the sample data? Export a backup first if you want to keep yours."))) return;
     db = seed(); selectedId = null; query = ""; el.search.value = ""; moduleFilter = null;
     commit(); render();
   });
@@ -1725,12 +1728,12 @@
     if (!db.projects.length) {
       // First time: start with two empty projects.
       for (const name of ["Project 1", "Project 2"]) {
-        const p = { id: uid("p"), name, description: "Rename me: click Rename next to the project name", problems: [], refs: [] };
+        const p = { id: uid("p"), name, description: t("Rename me: click Rename next to the project name"), problems: [], refs: [] };
         db.projects.push(p);
         commit(["project", p], ["refs", p]);
       }
       db.activeProjectId = db.projects[0].id;
-      toast("Created a “SAP Brain” folder in your Google Drive");
+      toast(t("Created a “SAP Brain” folder in your Google Drive"));
     }
     if (!driveMeta.guidesId && !db.guides.length) {
       // First time with how-to guides: start with one example to show the format.
@@ -1744,7 +1747,7 @@
     const btn = $("#signinBtn"), status = $("#signinStatus");
     btn.disabled = true;
     status.className = "signin-status";
-    status.textContent = "Waiting for Google sign-in…";
+    status.textContent = t("Waiting for Google sign-in…");
     try {
       await SapDrive.signIn();
       if (!db) await loadFromDrive();
@@ -1774,7 +1777,7 @@
       lastLoad = Date.now();
       setSync("saved");
       render();
-      if (force) toast("Up to date with Google Drive");
+      if (force) toast(t("Up to date with Google Drive"));
     } catch (e) {
       if (e instanceof SapDrive.AuthError) setSync("signedout");
       else setSync("error", e.message);
@@ -1798,7 +1801,7 @@
     });
     $("#reloadBtn").addEventListener("click", () => reloadFromDrive(true));
     $("#signoutBtn").addEventListener("click", () => {
-      if (queue.length && !confirm("Some changes are not saved to Google Drive yet. Sign out anyway and lose them?")) return;
+      if (queue.length && !confirm(t("Some changes are not saved to Google Drive yet. Sign out anyway and lose them?"))) return;
       queue = [];
       SapDrive.signOut();
       location.reload();
@@ -1830,7 +1833,7 @@
     const saved = localStorage.getItem(THEME_KEY);
     const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    $("#themeBtn").textContent = dark ? "☀️ Light" : "🌙 Dark";
+    $("#themeBtn").textContent = t(dark ? "☀️ Light" : "🌙 Dark");
   }
   $("#themeBtn").addEventListener("click", () => {
     localStorage.setItem(THEME_KEY, document.documentElement.dataset.theme === "dark" ? "light" : "dark");
@@ -1838,6 +1841,22 @@
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   applyTheme();
+
+  // ---------- language ----------
+  function showLang() {
+    $("#langBtn").textContent = SapI18n.lang === "de" ? "🌐 English" : "🌐 Deutsch";
+    document.querySelectorAll(".lang-pick").forEach((b) => b.classList.toggle("on", b.dataset.lang === SapI18n.lang));
+  }
+  $("#langBtn").addEventListener("click", () => SapI18n.setLang(SapI18n.lang === "de" ? "en" : "de"));
+  document.querySelectorAll(".lang-pick").forEach((b) => b.addEventListener("click", () => SapI18n.setLang(b.dataset.lang)));
+  SapI18n.onChange(() => {
+    showLang();
+    applyTheme();
+    document.querySelectorAll(".fmt-bar").forEach(fillBar);
+    if (db) { render(); setSync(syncState); }
+  });
+  SapI18n.translatePage();
+  showLang();
 
   // ---------- stay signed in ----------
   // Google sign-ins last about an hour. Shortly before that (or after it ran out), the next

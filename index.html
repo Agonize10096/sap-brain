@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611281049">
+<link rel="stylesheet" href="styles.css?v=202611281121">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -16,6 +16,7 @@
     <p>Your solved SAP problems, transactions and tables, saved in your own Google Drive.</p>
     <button class="btn primary big" id="signinBtn" disabled>Sign in with Google</button>
     <p id="signinStatus" class="signin-status"></p>
+    <div class="signin-lang"><button type="button" class="lang-pick" data-lang="en">English</button> · <button type="button" class="lang-pick" data-lang="de">Deutsch</button></div>
     <p class="signin-note">Your notes are stored as text files in a “SAP Brain” folder in your Google Drive.
       This app can only see the files it created, never the rest of your Drive.</p>
   </div>
@@ -58,6 +59,7 @@
     </nav>
 
     <div class="sidebar-foot">
+      <button class="btn ghost small" id="langBtn" title="Switch language">🌐 Deutsch</button>
       <button class="btn ghost small" id="themeBtn" title="Switch light / dark">🌙 Dark</button>
       <button class="btn ghost small" id="exportBtn">Export backup</button>
       <label class="btn ghost small">Import<input type="file" id="importInput" accept=".json" hidden></label>
@@ -338,11 +340,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="config.js?v=202611281049"></script>
-<script src="seed.js?v=202611281049"></script>
-<script src="markdown.js?v=202611281049"></script>
-<script src="format.js?v=202611281049"></script>
-<script src="drive.js?v=202611281049"></script>
-<script src="app.js?v=202611281049"></script>
+<script src="i18n.js?v=202611281121"></script>
+<script src="config.js?v=202611281121"></script>
+<script src="seed.js?v=202611281121"></script>
+<script src="markdown.js?v=202611281121"></script>
+<script src="format.js?v=202611281121"></script>
+<script src="drive.js?v=202611281121"></script>
+<script src="app.js?v=202611281121"></script>
 </body>
 </html>
