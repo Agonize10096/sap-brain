@@ -7,7 +7,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=202611281414">
+<link rel="stylesheet" href="styles.css?v=202611281428">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -56,6 +56,11 @@
       <div class="nav-label">Module</div>
       <ul id="moduleFilter" class="filter-list"></ul>
 
+      <div id="scopeSection" hidden>
+        <div class="nav-label">Project</div>
+        <ul id="scopeFilter" class="filter-list"></ul>
+      </div>
+
       <div id="statusSection">
         <div class="nav-label">Status</div>
         <ul id="statusFilter" class="filter-list"></ul>
@@ -79,6 +84,7 @@
       <div class="project-title">
         <h1 id="projectName"></h1>
         <button class="btn ghost small" id="editProjectBtn">Rename</button>
+        <button class="btn ghost small" id="projectGuidesBtn"></button>
       </div>
       <p id="projectDesc" class="project-desc"></p>
       <div class="tabs" role="tablist">
@@ -234,6 +240,14 @@
           <input name="tags" placeholder="job, batch">
         </label>
       </div>
+      <div class="field">
+        <span class="field-label">Applies to</span>
+        <div class="scope-pick">
+          <label class="scope-opt"><input type="radio" name="scope" value="all"> <span>All projects</span></label>
+          <label class="scope-opt"><input type="radio" name="scope" value="some"> <span>Selected projects</span></label>
+        </div>
+        <div class="scope-projects module-picker" hidden></div>
+      </div>
       <div class="row">
         <label>Transactions
           <input name="tcodes" placeholder="SM36, SM37">
@@ -343,12 +357,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="i18n.js?v=202611281414"></script>
-<script src="config.js?v=202611281414"></script>
-<script src="seed.js?v=202611281414"></script>
-<script src="markdown.js?v=202611281414"></script>
-<script src="format.js?v=202611281414"></script>
-<script src="drive.js?v=202611281414"></script>
-<script src="app.js?v=202611281414"></script>
+<script src="i18n.js?v=202611281428"></script>
+<script src="config.js?v=202611281428"></script>
+<script src="seed.js?v=202611281428"></script>
+<script src="markdown.js?v=202611281428"></script>
+<script src="format.js?v=202611281428"></script>
+<script src="drive.js?v=202611281428"></script>
+<script src="app.js?v=202611281428"></script>
 </body>
 </html>

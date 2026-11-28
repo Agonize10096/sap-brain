@@ -659,3 +659,15 @@ body, button, input, select, textarea { font-family: var(--font); }
 .detail-head h1 { flex: 1 1 260px; min-width: 0; }
 .detail-actions { flex-wrap: wrap; }
 .detail-actions { max-width: 100%; flex-shrink: 1; }
+
+/* ---------- Guide scope ---------- */
+.scope-pick { display: flex; flex-wrap: wrap; gap: 14px; }
+.dlg-body .scope-opt { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; font-size: 13px; color: var(--text); }
+.dlg-body .scope-opt input { margin: 0; }
+.scope-projects[hidden] { display: none; }
+.scope-projects .mod-chip { font-family: var(--font); }
+.chip.scope-all { background: var(--hover); color: var(--muted); }
+.chip.scope-one { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+#scopeSection[hidden] { display: none; }
+#projectGuidesBtn { margin-left: auto; }
+.guides-view #projectGuidesBtn { display: none; }

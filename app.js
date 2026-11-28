@@ -41,6 +41,7 @@
   let statusFilter = null;  // null, "open", "workaround", "solved"
   let everywhere = false;   // search all projects and guides at once
   let sortMode = localStorage.getItem("sapbrain.sort") || "best";
+  let guideScope = null;    // guides view: null = all, "general", or a project key
   let collection = null;    // null, "fav" or "recent": cross-project lists in the sidebar
 
   const $ = (s) => document.querySelector(s);
@@ -113,7 +114,19 @@
 
   function enqueue([type, p, q]) {
     const jobs = {
-      project: { key: "project:" + p?.id, run: () => p.deleted ? null : SapDrive.saveProject(rootId, p) },
+      project: { key: "project:" + p?.id, run: async () => {
+        if (p.deleted) return;
+        await SapDrive.saveProject(rootId, p);
+        const lasting = p.drive?.folderId;
+        if (lasting && lasting !== p.id) {
+          for (const g of db.guides) {
+            if (g.projects.includes(p.id)) {
+              g.projects = g.projects.map((k) => (k === p.id ? lasting : k));
+              enqueue(["guide", null, g]);
+            }
+          }
+        }
+      } },
       refs: { key: "refs:" + p?.id, run: () => p.deleted ? null : SapDrive.saveRefs(p, refRowsForFile(p)) },
       library: { key: "library", run: () => SapDrive.saveLibrary(driveMeta, db.library) },
       problem: { key: "problem:" + q?.id, run: async () => {
@@ -125,6 +138,9 @@
       trashProject: { key: "trash:" + p?.id, run: () => p.drive?.folderId ? SapDrive.trash(p.drive.folderId) : null },
       guide: { key: "guide:" + q?.id, run: async () => {
         if (q.deleted) return;
+        // A project created moments ago only gets its lasting id when its folder is saved,
+        // which happens earlier in this queue, so switch to that id now.
+        q.projects = q.projects.map((k) => { const pr = projByKey(k); return pr ? projKey(pr) : k; });
         await uploadShots(q);
         await SapDrive.saveGuide(driveMeta, q);
       } },
@@ -211,6 +227,7 @@
       purpose: g.purpose || "", steps: g.steps || "", notes: g.notes || "", code: g.code || "",
       images: normImages(g.images),
       favorite: !!g.favorite,
+      projects: arr(g.projects),   // empty = all projects
       created: g.created || today(), updated: g.updated || today(),
     };
   }
@@ -366,6 +383,18 @@
       `<li data-module="" class="${!moduleFilter ? "active" : ""}"><span>${t("All modules")}</span><span class="count">${items.length}</span></li>` +
       [...mods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m, c]) =>
         `<li data-module="${esc(m)}" class="${moduleFilter === m ? "active" : ""}"><span>${esc(m)}</span><span class="count">${c}</span></li>`).join("");
+
+    $("#scopeSection").hidden = !inGuides || inColl;
+    if (inGuides && !inColl) {
+      if (guideScope && guideScope !== "general" && !projByKey(guideScope)) guideScope = null;
+      const n = (fn) => db.guides.filter(fn).length;
+      $("#scopeFilter").innerHTML =
+        `<li data-scope="" class="${!guideScope ? "active" : ""}"><span>${t("All")}</span><span class="count">${db.guides.length}</span></li>` +
+        `<li data-scope="general" class="${guideScope === "general" ? "active" : ""}"><span>${t("🌐 General")}</span><span class="count">${n(isGeneral)}</span></li>` +
+        db.projects.map((x) => `<li data-scope="${esc(projKey(x))}" class="${guideScope === projKey(x) ? "active" : ""}"><span class="pname">${esc(x.name)}</span><span class="count">${n((g) => appliesTo(g, x))}</span></li>`).join("");
+    }
+    const forThis = db.guides.filter((g) => appliesTo(g, p)).length;
+    $("#projectGuidesBtn").textContent = `${t("📘 Guides for this project")} (${forThis})`;
 
     if (!inGuides) {
       if (statusFilter && !p.problems.some((q) => q.status === statusFilter)) statusFilter = null;
@@ -617,9 +646,10 @@
     render();
   }
 
-  function showGuides(selectId = null) {
+  function showGuides(selectId = null, scope = null) {
     view = "guides";
     everywhere = false; collection = null;
+    guideScope = scope;
     document.querySelector(".content").classList.toggle("show-detail", !!selectId);
     moduleFilter = null; query = ""; el.search.value = "";
     selectedId = selectId;
@@ -1046,8 +1076,20 @@
   const sharesCode = (a, b) => [...a.tcodes, ...a.tables].some((c) => b.tcodes.includes(c) || b.tables.includes(c));
 
   // "📘 How-to guides" box shown in a problem that uses the same transactions or tables.
+  // ---------- which projects a guide belongs to ----------
+  const projKey = (p) => p.drive?.folderId || p.id;
+  const projByKey = (k) => db.projects.find((p) => projKey(p) === k || p.id === k);
+  // The projects a guide is limited to (removed projects are ignored); empty = all projects.
+  const guideProjects = (g) => g.projects.map(projByKey).filter(Boolean);
+  const isGeneral = (g) => guideProjects(g).length === 0;
+  const appliesTo = (g, p) => isGeneral(g) || guideProjects(g).includes(p);
+  const scopeChips = (g) => isGeneral(g)
+    ? `<span class="chip scope-all">${t("🌐 All projects")}</span>`
+    : guideProjects(g).map((p) => `<span class="chip scope-one">${esc(p.name)}</span>`).join("");
+
   function guidesFor(q) {
-    const list = db.guides.filter((g) => sharesCode(q, g));
+    const p = project();
+    const list = db.guides.filter((g) => sharesCode(q, g) && appliesTo(g, p));
     if (!list.length) return "";
     return `<div class="section steps guide-links"><h3>${t("📘 How-to guides")}</h3>
       ${list.map((g) => `<a data-guide="${g.id}">${esc(g.title)}</a>`).join("")}</div>`;
@@ -1057,6 +1099,7 @@
     const toks = tokens(query);
     visible = db.guides
       .filter((g) => !moduleFilter || g.modules.includes(moduleFilter))
+      .filter((g) => !guideScope || (guideScope === "general" ? isGeneral(g) : appliesTo(g, projByKey(guideScope))))
       .map((g) => ({ x: g, s: scoreGuide(g, toks) }))
       .filter((x) => x.s > 0)
       .sort(sorter(toks, (g) => g.created, "az"))
@@ -1077,6 +1120,7 @@
       <li data-id="${g.id}" class="${g.id === selectedId ? "active" : ""}">
         <div class="entry-title">📘 ${g.favorite ? "⭐ " : ""}${highlight(g.title, toks)}</div>
         <div class="entry-meta">
+          ${scopeChips(g)}
           ${g.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
           ${g.tcodes.slice(0, 4).map((t) => `<span class="chip code">${esc(t)}</span>`).join("")}
         </div>
@@ -1112,6 +1156,7 @@
         </div>
       </div>
       <div class="detail-meta">
+        ${scopeChips(g)}
         ${g.modules.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}
         ${g.tags.map((tag) => `<span class="chip">#${esc(tag)}</span>`).join("")}
       </div>
@@ -1339,6 +1384,29 @@
     selectedId = null; commit(["trashProblem", p, q]); el.problemDlg.close(); render(); toast(t("Deleted"));
   });
 
+  // "Applies to" in the guide dialog: all projects, or the ticked ones.
+  let editScope = [];
+  function renderScope() {
+    const box = el.guideForm.querySelector(".scope-projects");
+    const some = el.guideForm.elements.scope.value === "some";
+    box.hidden = !some;
+    box.innerHTML = db.projects.map((p) => {
+      const k = projKey(p);
+      return `<button type="button" class="mod-chip ${editScope.includes(k) ? "on" : ""}" data-proj="${esc(k)}">${esc(p.name)}</button>`;
+    }).join("");
+  }
+  el.guideForm.querySelectorAll('input[name="scope"]').forEach((r) => r.addEventListener("change", () => {
+    if (r.value === "some" && !editScope.length && view === "project") editScope = [projKey(project())];
+    renderScope();
+  }));
+  el.guideForm.querySelector(".scope-projects").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-proj]"); if (!b) return;
+    const k = b.dataset.proj;
+    editScope = editScope.includes(k) ? editScope.filter((x) => x !== k) : [...editScope, k];
+    el.guideDlg.dataset.dirty = "1";
+    renderScope();
+  });
+
   // How-to guide dialog
   let editingGuide = null;
   function openGuide(g) {
@@ -1351,6 +1419,10 @@
     f.tcodes.value = (g?.tcodes || []).join(", ");
     f.tables.value = (g?.tables || []).join(", ");
     f.tags.value = (g?.tags || []).join(", ");
+    // Applies to: a new guide made from inside a project's guide filter starts with that project.
+    editScope = g ? guideProjects(g).map(projKey) : (guideScope && guideScope !== "general" ? [guideScope] : []);
+    el.guideForm.querySelector(`input[name="scope"][value="${editScope.length ? "some" : "all"}"]`).checked = true;
+    renderScope();
     for (const k of ["purpose", "steps", "notes", "code"]) f[k].value = g?.[k] || "";
     preparePicker(el.guideForm, g);
     startShots(el.guideForm, g);
@@ -1361,11 +1433,13 @@
   wireDialog(el.guideDlg, el.guideForm, () => {
     const f = el.guideForm.elements;
     if (!f.title.value.trim()) { f.title.focus(); return; }
+    if (f.scope.value === "some" && !editScope.length) { toast(t("Choose at least one project")); return; }
     const up = (s) => [...new Set(splitList(s).map((x) => x.toUpperCase()))];
     const data = {
       title: f.title.value.trim(),
       modules: up(f.modules.value), tcodes: up(f.tcodes.value), tables: up(f.tables.value),
       tags: splitList(f.tags.value).map((x) => x.toLowerCase()),
+      projects: f.scope.value === "some" ? editScope.filter((k) => projByKey(k)) : [],
       purpose: f.purpose.value.trim(), steps: f.steps.value.trim(), notes: f.notes.value.trim(),
       code: f.code.value.replace(/\s+$/, ""),
       images: editShots,
@@ -1504,6 +1578,13 @@
   $("#addProjectBtn").addEventListener("click", () => openProject(null));
   $("#guidesNav").addEventListener("click", () => showGuides());
   $("#favNav").addEventListener("click", () => showCollection("fav"));
+  $("#scopeFilter").addEventListener("click", (ev) => {
+    const li = ev.target.closest("li[data-scope]"); if (!li) return;
+    guideScope = li.dataset.scope || null;
+    selectedId = null;
+    render();
+  });
+  $("#projectGuidesBtn").addEventListener("click", () => showGuides(null, projKey(project())));
   $("#recentNav").addEventListener("click", () => showCollection("recent"));
   $("#projectPills").addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;

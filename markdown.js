@@ -42,6 +42,7 @@ window.SapMarkdown = (() => {
         `solved_on: ${q.solvedOn || ""}`,
       ] : []),
       ...(q.favorite ? ["favorite: yes"] : []),
+      ...(q.projects && q.projects.length ? [`projects: ${q.projects.join(", ")}`] : []),
       `created: ${q.created || ""}`,
       `updated: ${q.updated || ""}`,
       "---",
@@ -91,6 +92,7 @@ window.SapMarkdown = (() => {
     const { meta, body } = parseFrontMatter(String(text || "").replace(/\r\n/g, "\n"));
     const q = { title: meta.title || "", created: meta.created || "", updated: meta.updated || "", images: [] };
     q.favorite = /^(yes|true)$/i.test(meta.favorite || "");
+    q.projects = list(meta.projects);
     if (meta.status !== undefined) {
       q.ticket = meta.ticket || "";
       q.status = meta.status;
