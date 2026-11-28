@@ -217,6 +217,7 @@
     return {
       id: r.id || uid("r"), kind: r.kind === "table" ? "table" : "tcode",
       code: String(r.code || "").toUpperCase(), description: r.description || "", notes: r.notes || "",
+      category: String(r.category || "").trim(),
     };
   }
   function normalizeDb(d) {
@@ -239,6 +240,7 @@
       const e = lib.get(r.code) || normalizeRef({ kind: r.kind, code: r.code });
       if (!e.description && r.description) e.description = r.description;
       if (!e.notes && r.notes) e.notes = r.notes;
+      if (!e.category && r.category) e.category = r.category;
       lib.set(r.code, e);
     }
     for (const p of projects) for (const r of p.refs) {
@@ -251,7 +253,10 @@
   const libEntry = (code) => db.library.find((x) => x.code === String(code).toUpperCase());
   const libDesc = (code) => libEntry(code)?.description || "";
   // What goes into a project's file: shared description + this project's notes.
-  const refRowsForFile = (p) => p.refs.map((r) => ({ ...r, description: libDesc(r.code) }));
+  const refRowsForFile = (p) => p.refs.map((r) => ({ ...r, description: libDesc(r.code), category: libCat(r.code) }));
+  const libCat = (code) => libEntry(code)?.category || "";
+  const allCategories = () => [...new Set(db.library.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  let refCategory = "";    // category filter in Transactions & tables ("" = all, "-" = without category)
 
   // ---------- helpers ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -317,7 +322,7 @@
   }, toks);
 
   const scoreRef = (r, toks) => scoreFields({
-    codes: [r.code], strong: libDesc(r.code), weak: `${libEntry(r.code)?.notes || ""} ${r.notes}`,
+    codes: [r.code], strong: `${libDesc(r.code)} ${libCat(r.code)}`, weak: `${libEntry(r.code)?.notes || ""} ${r.notes}`,
   }, toks);
 
   function highlight(text, toks) {
@@ -406,6 +411,7 @@
     el.refsView.hidden = tab !== "refs";
     el.refKindFilter.hidden = tab !== "refs";
     el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
+    $("#refCatFilter").hidden = tab !== "refs";
     el.search.placeholder = tab === "problems"
       ? `Search ${p.name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA`
       : `Search transactions & tables in ${p.name}…  e.g. VBRK, “credit”, “posting period”`;
@@ -1136,11 +1142,23 @@
     const p = project();
     const toks = tokens(query);
     const usage = (code) => p.problems.filter((q) => [...q.tcodes, ...q.tables].some((c) => c.toUpperCase() === code)).length;
+    const cats = [...new Set(p.refs.map((r) => libCat(r.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    if (refCategory && refCategory !== "-" && !cats.includes(refCategory)) refCategory = "";
+    const catSel = $("#refCatFilter");
+    catSel.innerHTML = `<option value="">All categories</option>` +
+      cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
+      `<option value="-">Without category</option>`;
+    catSel.value = refCategory;
+
+    // Grouped by category (A–Z, "Without category" last); inside a group by best match or by code.
+    const groupOf = (r) => libCat(r.code) || "\uffff";
     const rows = p.refs
       .filter((r) => !refKind || r.kind === refKind)
+      .filter((r) => !refCategory || (refCategory === "-" ? !libCat(r.code) : libCat(r.code) === refCategory))
       .map((r) => ({ r, s: scoreRef(r, toks) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => toks.length ? b.s - a.s : (a.r.kind.localeCompare(b.r.kind) || a.r.code.localeCompare(b.r.code)))
+      .sort((a, b) => groupOf(a.r).localeCompare(groupOf(b.r)) ||
+        (toks.length ? b.s - a.s : (a.r.kind.localeCompare(b.r.kind) || a.r.code.localeCompare(b.r.code))))
       .map((x) => x.r);
 
     const nT = p.refs.filter((r) => r.kind === "tcode").length;
@@ -1154,9 +1172,18 @@
         : "No transactions or tables yet. Press <kbd>N</kbd> to add one."}</td></tr>`;
       return;
     }
+    const showGroups = cats.length > 0;
+    let lastGroup = null;
     el.refRows.innerHTML = rows.map((r) => {
       const n = usage(r.code);
-      return `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
+      const g = libCat(r.code);
+      let head = "";
+      if (showGroups && g !== lastGroup) {
+        lastGroup = g;
+        const count = rows.filter((x) => libCat(x.code) === g).length;
+        head = `<tr class="group-row"><td colspan="6">${g ? `📂 ${highlight(g, toks)}` : "Without category"} <span class="count">${count}</span></td></tr>`;
+      }
+      return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
         <td><span class="kind ${r.kind}">${r.kind === "tcode" ? "Transaction" : "Table"}</span></td>
         <td class="code-cell">${highlight(r.code, toks)}</td>
         <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">Add a description…</span>`}</td>
@@ -1369,6 +1396,8 @@
     f.code.value = r?.code || preset.code || "";
     const code = r?.code || preset.code || "";
     f.description.value = libDesc(code);
+    f.category.value = libCat(code);
+    $("#categoryList").innerHTML = allCategories().map((c) => `<option value="${esc(c)}">`).join("");
     f.sharedNotes.value = libEntry(code)?.notes || "";
     f.notes.value = r?.notes || "";
     el.refDlg.showModal();
@@ -1388,7 +1417,10 @@
     // Description and shared notes live in the shared list, used by every project.
     let lib = libEntry(code);
     if (!lib) { lib = normalizeRef({ kind: data.kind, code }); db.library.push(lib); }
-    Object.assign(lib, { kind: data.kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim() });
+    Object.assign(lib, {
+      kind: data.kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim(),
+      category: f.category.value.trim(),
+    });
     flashCode = code;
     commit(["library"], ["refs", p]);
     // Other projects' files show the description too, so refresh those that use this code.
@@ -1579,7 +1611,11 @@
         for (const r of incoming.library) {
           const mine = libEntry(r.code);
           if (!mine) db.library.push(r);
-          else { if (!mine.description) mine.description = r.description; if (!mine.notes) mine.notes = r.notes; }
+          else {
+            if (!mine.description) mine.description = r.description;
+            if (!mine.notes) mine.notes = r.notes;
+            if (!mine.category) mine.category = r.category;
+          }
         }
         commit(["library"]);
         for (const g of incoming.guides) {
@@ -1776,6 +1812,8 @@
       $("#signinStatus").textContent = e.message;
     }
   }
+
+  $("#refCatFilter").addEventListener("change", (ev) => { refCategory = ev.target.value; renderRefs(); });
 
   // ---------- sort dropdown ----------
   const sortSelect = $("#sortSelect");

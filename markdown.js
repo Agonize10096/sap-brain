@@ -148,29 +148,43 @@ window.SapMarkdown = (() => {
   // Project files: "Notes for this project". The shared file (all projects) passes its own title/label.
   function refsToMarkdown(refs, projectName, notesLabel = "Notes for this project", title) {
     const rows = [...refs]
-      .sort((a, b) => a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
-      .map((r) => `| ${r.kind === "table" ? "Table" : "Transaction"} | ${cell(r.code)} | ${cell(r.description)} | ${cell(r.notes)} |`);
+      .sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
+      .map((r) => `| ${r.kind === "table" ? "Table" : "Transaction"} | ${cell(r.code)} | ${cell(r.category)} | ${cell(r.description)} | ${cell(r.notes)} |`);
     return [
       title || `# Transactions & tables: ${oneLine(projectName)}`,
       "",
-      `| Type | Code | What it's for | ${notesLabel} |`,
-      "|---|---|---|---|",
+      `| Type | Code | Category | What it's for | ${notesLabel} |`,
+      "|---|---|---|---|---|",
       ...rows,
       "",
     ].join("\n");
   }
 
+  // Columns are found by their header name, so files with or without "Category" both work.
   function refsFromMarkdown(text) {
     const out = [];
+    let col = { type: 0, code: 1, category: -1, description: 2, notes: 3 };
     for (const line of String(text || "").split(/\r?\n/)) {
       if (!line.trim().startsWith("|")) continue;
       const cells = line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(uncell);
-      if (cells.length < 2 || /^-+$/.test(cells[0].replace(/[:\s]/g, "")) || cells[0].toLowerCase() === "type") continue;
-      const code = cells[1].toUpperCase();
+      if (cells.length < 2 || /^-+$/.test(cells[0].replace(/[:\s]/g, ""))) continue;
+      if (cells[0].toLowerCase() === "type") {
+        const h = cells.map((c) => c.toLowerCase());
+        const find = (re, fallback) => { const i = h.findIndex((c) => re.test(c)); return i >= 0 ? i : fallback; };
+        col = {
+          type: 0, code: find(/^code/, 1), category: find(/^categor/, -1),
+          description: find(/what it/, 2), notes: find(/note/, 3),
+        };
+        continue;
+      }
+      const code = (cells[col.code] || "").toUpperCase();
       if (!code) continue;
       out.push({
-        kind: /^tab/i.test(cells[0]) ? "table" : "tcode",
-        code, description: cells[2] || "", notes: cells[3] || "",
+        kind: /^tab/i.test(cells[col.type]) ? "table" : "tcode",
+        code,
+        category: col.category >= 0 ? cells[col.category] || "" : "",
+        description: cells[col.description] || "",
+        notes: cells[col.notes] || "",
       });
     }
     return out;

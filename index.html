@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAP Brain — Solved problems by project</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="styles.css?v=202611280053">
+<link rel="stylesheet" href="styles.css?v=202611281049">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -93,6 +93,7 @@
         <button data-kind="tcode">Transactions</button>
         <button data-kind="table">Tables</button>
       </div>
+      <select id="refCatFilter" class="cat-filter" title="Category" hidden></select>
       <button class="btn primary" id="newBtn">+ New <kbd>N</kbd></button>
     </div>
 
@@ -285,6 +286,10 @@
           <input name="code" required placeholder="VKOA / VBRK" class="mono">
         </label>
       </div>
+      <label>Category <small>shared · e.g. Vertragskonto, Billing, Master data</small>
+        <input name="category" list="categoryList" placeholder="Choose or type a new one">
+        <datalist id="categoryList"></datalist>
+      </label>
       <p class="hint">“What it's for” and “Notes” are shared: write them once and every project shows them.</p>
       <label>What it's for <small>shared with all projects</small>
         <input name="description" placeholder="Revenue account determination">
@@ -333,11 +338,11 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="config.js?v=202611280053"></script>
-<script src="seed.js?v=202611280053"></script>
-<script src="markdown.js?v=202611280053"></script>
-<script src="format.js?v=202611280053"></script>
-<script src="drive.js?v=202611280053"></script>
-<script src="app.js?v=202611280053"></script>
+<script src="config.js?v=202611281049"></script>
+<script src="seed.js?v=202611281049"></script>
+<script src="markdown.js?v=202611281049"></script>
+<script src="format.js?v=202611281049"></script>
+<script src="drive.js?v=202611281049"></script>
+<script src="app.js?v=202611281049"></script>
 </body>
 </html>

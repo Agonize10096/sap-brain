@@ -497,3 +497,16 @@ body { display: flex; flex-direction: column; height: 100vh; }
 .dlg-body .lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3b4656; }
 .dlg-body .lbl small { font-weight: 400; color: var(--muted); }
 :root[data-theme="dark"] .dlg-body .lbl { color: #c9d1d9; }
+
+/* ---------- Categories ---------- */
+.cat-filter {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; max-width: 200px;
+}
+.cat-filter[hidden] { display: none; }
+.ref-table tr.group-row td {
+  background: var(--bg); font-weight: 700; font-size: 13px; padding: 8px 16px; cursor: default;
+  border-bottom: 1px solid var(--line);
+}
+.ref-table tr.group-row .count { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 6px; }
+.ref-table tr.group-row:hover td { background: var(--bg); }
