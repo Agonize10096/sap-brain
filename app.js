@@ -37,7 +37,8 @@
   let query = "";
   let selectedId = null;
   let visible = [];
-  let view = "project";     // "project" or "guides"
+  let view = "project";     // "project", "guides" or "library" (all transactions & tables)
+  let libScope = null;      // library view: null = all, "std" = standard, or a project id
   let statusFilter = null;  // null, "open", "workaround", "solved"
   let everywhere = false;   // search all projects and guides at once
   let sortMode = localStorage.getItem("sapbrain.sort") || "best";
@@ -239,6 +240,7 @@
       id: r.id || uid("r"), kind: REF_KINDS.includes(r.kind) ? r.kind : "tcode",
       code: String(r.code || "").toUpperCase(), description: r.description || "", notes: r.notes || "",
       category: String(r.category || "").trim(),
+      standard: !!r.standard,   // only used in the shared list: shown in every project
     };
   }
   function normalizeDb(d) {
@@ -276,6 +278,19 @@
   // What goes into a project's file: shared description + this project's notes.
   const refRowsForFile = (p) => p.refs.map((r) => ({ ...r, description: libDesc(r.code), category: libCat(r.code) }));
   const libCat = (code) => libEntry(code)?.category || "";
+  const isStd = (code) => !!libEntry(code)?.standard;
+  const projectsUsing = (code) => db.projects.filter((p) => p.refs.some((r) => r.code === code));
+  // What a project shows: its own list plus every standard entry from the shared list.
+  function projectRefs(p) {
+    const own = new Set(p.refs.map((r) => r.code));
+    return [...p.refs, ...db.library.filter((e) => e.standard && !own.has(e.code))
+      .map((e) => ({ id: "std:" + e.code, kind: e.kind, code: e.code, notes: "" }))];
+  }
+  // Library view: all entries, filtered by "Standard" or by a project.
+  const libraryRows = () => db.library.filter((e) => !libScope ||
+    (libScope === "std" ? e.standard : !e.standard && projectsUsing(e.code).some((p) => p.id === libScope)));
+  const scopeText = (code) => isStd(code) ? t("Standard")
+    : projectsUsing(code).map((p) => p.name).join(", ") || "—";
   const allCategories = () => [...new Set(db.library.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   let refCategory = "";    // category filter in Transactions & tables ("" = all, "-" = without category)
 
@@ -359,10 +374,12 @@
     const p = project();
     const inGuides = view === "guides";
     const inColl = !!collection;
-    document.body.classList.toggle("guides-view", inGuides || inColl);
+    const inLib = view === "library" && !inColl;
+    document.body.classList.toggle("guides-view", inGuides || inColl || inLib);
+    document.body.classList.toggle("lib-view", inLib);
 
     el.projectList.innerHTML = db.projects.map((x) => `
-      <li data-project="${x.id}" class="${!inGuides && !inColl && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
+      <li data-project="${x.id}" class="${!inGuides && !inColl && !inLib && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
         <span class="pname">${esc(x.name)}</span><span class="count">${x.problems.length}</span>
       </li>`).join("");
     $("#guidesNav").classList.toggle("active", inGuides && !inColl);
@@ -370,12 +387,15 @@
     $("#recentNav").classList.toggle("active", collection === "recent");
     $("#favCount").textContent = allEntries().filter((e) => e.item.favorite).length;
     $("#guidesCount").textContent = db.guides.length;
+    $("#libNav").classList.toggle("active", inLib);
+    $("#libCount").textContent = db.library.length;
 
     // Same projects as buttons in the header, for narrow windows where the sidebar is hidden.
     $("#projectPills").innerHTML = db.projects.map((x) =>
-      `<button class="pill ${!inGuides && x.id === p.id ? "active" : ""}" data-project="${x.id}">${esc(x.name)}
+      `<button class="pill ${!inGuides && !inLib && x.id === p.id ? "active" : ""}" data-project="${x.id}">${esc(x.name)}
          <span class="count">${x.problems.length}</span></button>`).join("") +
       `<button class="pill ${inGuides ? "active" : ""}" data-guides>📘 Guides <span class="count">${db.guides.length}</span></button>` +
+      `<button class="pill ${inLib ? "active" : ""}" data-lib>🧾 ${t("Transactions & tables")} <span class="count">${db.library.length}</span></button>` +
       `<button class="pill add" data-add-project title="${t("Add project")}">+</button>`;
 
     const items = inGuides ? db.guides : p.problems;
@@ -387,8 +407,15 @@
       [...mods.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m, c]) =>
         `<li data-module="${esc(m)}" class="${moduleFilter === m ? "active" : ""}"><span>${esc(m)}</span><span class="count">${c}</span></li>`).join("");
 
-    $("#scopeSection").hidden = !inGuides || inColl;
-    if (inGuides && !inColl) {
+    $("#scopeSection").hidden = !((inGuides && !inColl) || inLib);
+    if (inLib) {
+      if (libScope && libScope !== "std" && !db.projects.some((x) => x.id === libScope)) libScope = null;
+      const own = (x) => db.library.filter((e) => !e.standard && projectsUsing(e.code).includes(x)).length;
+      $("#scopeFilter").innerHTML =
+        `<li data-scope="" class="${!libScope ? "active" : ""}"><span>${t("All")}</span><span class="count">${db.library.length}</span></li>` +
+        `<li data-scope="std" class="${libScope === "std" ? "active" : ""}"><span>⭐ ${t("Standard")}</span><span class="count">${db.library.filter((e) => e.standard).length}</span></li>` +
+        db.projects.map((x) => `<li data-scope="${esc(x.id)}" class="${libScope === x.id ? "active" : ""}"><span class="pname">${esc(x.name)}</span><span class="count">${own(x)}</span></li>`).join("");
+    } else if (inGuides && !inColl) {
       if (guideScope && !projByKey(guideScope)) guideScope = null;
       const n = (fn) => db.guides.filter(fn).length;
       $("#scopeFilter").innerHTML =
@@ -420,6 +447,20 @@
       return;
     }
 
+    if (inLib) {
+      el.projectName.textContent = t("🧾 Transactions & tables");
+      el.projectDesc.textContent = t("Everything from all projects. Standard entries appear in every project, project entries only in their project.");
+      document.title = `${t("Transactions & tables")} · SAP Brain`;
+      el.problemsView.hidden = true;
+      el.refsView.hidden = false;
+      el.refKindFilter.hidden = false;
+      el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
+      $("#refCatFilter").hidden = false;
+      el.search.placeholder = t("Search all transactions, tables, reports and function modules…");
+      renderMain();
+      return;
+    }
+
     if (inGuides) {
       el.projectName.textContent = t("📘 How-to guides");
       el.projectDesc.textContent = t("Step-by-step instructions you can use in any project.");
@@ -435,7 +476,7 @@
     el.projectName.textContent = p.name;
     el.projectDesc.textContent = p.description;
     el.countProblems.textContent = p.problems.length;
-    el.countRefs.textContent = p.refs.length;
+    el.countRefs.textContent = projectRefs(p).length;
     document.title = `${p.name} · SAP Brain`;
 
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
@@ -453,13 +494,14 @@
 
   // Re-draws only the list and detail (or the table) of the current view.
   function renderMain() {
-    if (everywhere && view !== "guides" && tab === "refs") everywhere = false;
+    if (everywhere && (view === "library" || (view !== "guides" && tab === "refs"))) everywhere = false;
     $("#scopeBtn").classList.toggle("active", everywhere);
-    $("#scopeBtn").hidden = view === "project" && tab === "refs";
+    $("#scopeBtn").hidden = view === "library" || (view === "project" && tab === "refs");
     $("#sortSelect").hidden = everywhere;
     if (collection) { renderCollection(); return; }
     if (everywhere) { renderGlobal(); return; }
-    if (view === "guides") { renderGuideList(); renderGuideDetail(); }
+    if (view === "library") renderRefs();
+    else if (view === "guides") { renderGuideList(); renderGuideDetail(); }
     else if (tab === "problems") { renderList(); renderDetail(); }
     else renderRefs();
     hydrateShots(el.detail);
@@ -655,6 +697,14 @@
     document.querySelector(".content").classList.toggle("show-detail", !!selectId);
     moduleFilter = null; query = ""; el.search.value = "";
     selectedId = selectId;
+    render();
+  }
+
+  function showLibrary() {
+    view = "library";
+    everywhere = false; collection = null; libScope = null;
+    document.querySelector(".content").classList.remove("show-detail");
+    query = ""; el.search.value = ""; selectedId = null;
     render();
   }
 
@@ -1212,10 +1262,15 @@
   // ---------- render: transactions & tables ----------
   let flashCode = null;
   function renderRefs() {
+    const inLib = view === "library";
     const p = project();
+    const source = inLib ? libraryRows() : projectRefs(p);
     const toks = tokens(query);
-    const usage = (code) => p.problems.filter((q) => [...q.tcodes, ...q.tables].some((c) => c.toUpperCase() === code)).length;
-    const cats = [...new Set(p.refs.map((r) => libCat(r.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const probs = inLib ? db.projects.flatMap((x) => x.problems) : p.problems;
+    const usage = (code) => probs.filter((q) => [...q.tcodes, ...q.tables].some((c) => c.toUpperCase() === code)).length;
+    $("#refsView thead th:nth-child(5)").innerHTML = inLib ? t("Valid for")
+      : `${t("Notes")} <span class="th-hint">${t("this project")}</span>`;
+    const cats = [...new Set(source.map((r) => libCat(r.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     if (refCategory && refCategory !== "-" && !cats.includes(refCategory)) refCategory = "";
     const catSel = $("#refCatFilter");
     catSel.innerHTML = `<option value="">${t("All categories")}</option>` +
@@ -1225,7 +1280,7 @@
 
     // Grouped by category (A–Z, "Without category" last); inside a group by best match or by code.
     const groupOf = (r) => libCat(r.code) || "\uffff";
-    const rows = p.refs
+    const rows = source
       .filter((r) => !refKind || r.kind === refKind)
       .filter((r) => !refCategory || (refCategory === "-" ? !libCat(r.code) : libCat(r.code) === refCategory))
       .map((r) => ({ r, s: scoreRef(r, toks) }))
@@ -1234,18 +1289,18 @@
         (toks.length ? b.s - a.s : (REF_KINDS.indexOf(a.r.kind) - REF_KINDS.indexOf(b.r.kind) || a.r.code.localeCompare(b.r.code))))
       .map((x) => x.r);
 
-    const countOf = (k) => p.refs.filter((r) => r.kind === k).length;
+    const countOf = (k) => source.filter((r) => r.kind === k).length;
     const COUNT_TEXT = {
       tcode: ["1 transaction", "{n} transactions"], table: ["1 table", "{n} tables"],
       report: ["1 report", "{n} reports"], fm: ["1 function module", "{n} function modules"],
     };
     el.refCount.textContent = query
-      ? t("{n} of {total} matching “{q}”", { n: rows.length, total: p.refs.length, q: query })
+      ? t("{n} of {total} matching “{q}”", { n: rows.length, total: source.length, q: query })
       : REF_KINDS.filter((k) => k === "tcode" || k === "table" || countOf(k))
           .map((k) => { const n = countOf(k); return t(n === 1 ? COUNT_TEXT[k][0] : COUNT_TEXT[k][1], { n }); }).join(" · ");
 
     if (!rows.length) {
-      el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${p.refs.length
+      el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${source.length
         ? t("Nothing found. Try another keyword.")
         : t("No transactions or tables yet. Press <kbd>N</kbd> to add one.")}</td></tr>`;
       return;
@@ -1263,11 +1318,11 @@
       }
       return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
         <td><span class="kind ${r.kind}">${t(KIND_LABEL[r.kind])}</span></td>
-        <td class="code-cell">${highlight(r.code, toks)}</td>
+        <td class="code-cell">${highlight(r.code, toks)}${!inLib && isStd(r.code) ? ` <span class="std-tag" title="${t("Standard: shown in every project")}">${t("Standard")}</span>` : ""}</td>
         <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">${t("Add a description…")}</span>`}</td>
         <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
-        <td class="notes-cell">${highlight(r.notes, toks)}</td>
-        <td>${n ? `<a class="used-link" data-used="${esc(r.code)}">${n} ${n === 1 ? "problem" : "problems"}</a>` : `<span class="missing">—</span>`}</td>
+        <td class="notes-cell">${inLib ? `<span class="${isStd(r.code) ? "std-tag" : "scope-text"}">${esc(scopeText(r.code))}</span>` : highlight(r.notes, toks)}</td>
+        <td>${n ? (inLib ? `${n} ${t(n === 1 ? "problem" : "problems")}` : `<a class="used-link" data-used="${esc(r.code)}">${n} ${t(n === 1 ? "problem" : "problems")}</a>`) : `<span class="missing">—</span>`}</td>
       </tr>`;
     }).join("");
     if (flashCode) {
@@ -1493,10 +1548,20 @@
   });
 
   // Transaction / table dialog
-  let editingRef = null;
+  let editingRef = null, editingCode = null, scopeTouched = false;
+  const guessScope = (code) => /^[ZY]/i.test(code) ? project().id : "std";   // Z/Y = customer objects
   function openRef(r, preset = {}) {
     editingRef = r ? r.id : null;
+    editingCode = r ? r.code : null;
+    scopeTouched = !!r;
+    const inLib = view === "library";
     const f = el.refForm.elements;
+    f.scope.innerHTML = `<option value="std">${t("Standard (all projects)")}</option>` +
+      db.projects.map((x) => `<option value="${esc(x.id)}">${t("Only for project")}: ${esc(x.name)}</option>`).join("");
+    const cur = r?.code || preset.code || "";
+    f.scope.value = r ? (isStd(cur) ? "std" : (inLib ? (projectsUsing(cur)[0] || project()).id : project().id))
+      : (inLib && libScope ? libScope : guessScope(cur));
+    f.notes.closest(".lbl, label").hidden = inLib;
     $("#refDlgTitle").textContent = r ? t("Edit {code}", { code: r.code }) : t("New entry");
     el.refForm.querySelector("[data-delete]").style.visibility = r ? "visible" : "hidden";
     f.kind.value = r?.kind || preset.kind || refKind || "tcode";
@@ -1511,34 +1576,64 @@
     (r || preset.code ? f.description : f.code).focus();
   }
 
+  el.refForm.elements.scope.addEventListener("change", () => { scopeTouched = true; });
+  el.refForm.elements.code.addEventListener("input", (ev) => {
+    if (!scopeTouched && !(view === "library" && libScope)) el.refForm.elements.scope.value = guessScope(ev.target.value.trim());
+  });
+
   wireDialog(el.refDlg, el.refForm, () => {
     const f = el.refForm.elements;
     const code = f.code.value.trim().toUpperCase();
     if (!code) { f.code.focus(); return; }
-    const p = project();
-    const dup = p.refs.find((r) => r.code === code && r.id !== editingRef);
-    if (dup) { toast(t("{code} is already in this project", { code })); return; }
-    const data = { kind: f.kind.value, code, notes: f.notes.value.trim(), description: "" };
-    if (editingRef) Object.assign(p.refs.find((r) => r.id === editingRef), data);
-    else p.refs.push(normalizeRef(data));
-    // Description and shared notes live in the shared list, used by every project.
-    let lib = libEntry(code);
-    if (!lib) { lib = normalizeRef({ kind: data.kind, code }); db.library.push(lib); }
+    const inLib = view === "library";
+    const kind = f.kind.value;
+    const scope = f.scope.value;
+    const target = scope === "std" ? (inLib ? null : project()) : db.projects.find((x) => x.id === scope);
+    const existing = libEntry(code);
+    if (code !== editingCode && existing && (inLib || existing.standard || target?.refs.some((r) => r.code === code))) {
+      toast(t("{code} is already in the list", { code })); return;
+    }
+    // The shared entry (description, notes, category, standard) — used by every project.
+    let lib = editingCode ? libEntry(editingCode) : existing;
+    const touched = new Set(projectsUsing(editingCode || code));
+    if (lib && editingCode && editingCode !== code) {
+      if (existing) { db.library = db.library.filter((e) => e !== lib); lib = existing; }
+      else lib.code = code;
+      for (const x of db.projects) for (const r of x.refs) if (r.code === editingCode) r.code = code;
+    }
+    if (!lib) { lib = normalizeRef({ kind, code }); db.library.push(lib); }
     Object.assign(lib, {
-      kind: data.kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim(),
-      category: f.category.value.trim(),
+      kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim(),
+      category: f.category.value.trim(), standard: scope === "std",
     });
+    // The project's own list holds the entry (and its project notes).
+    if (target) {
+      let pr = target.refs.find((r) => r.code === code);
+      if (!pr) { pr = normalizeRef({ kind, code }); target.refs.push(pr); }
+      pr.kind = kind;
+      if (!inLib && target === project()) pr.notes = f.notes.value.trim();
+      touched.add(target);
+    }
+    for (const x of db.projects) if (x.refs.some((r) => r.code === code)) { x.refs.forEach((r) => { if (r.code === code) r.kind = kind; }); touched.add(x); }
     flashCode = code;
-    commit(["library"], ["refs", p]);
-    // Other projects' files show the description too, so refresh those that use this code.
-    for (const other of db.projects) if (other !== p && other.refs.some((r) => r.code === code)) commit(["refs", other]);
+    commit(["library"], ...[...touched].map((x) => ["refs", x]));
     el.refDlg.close(); render(); toast(t("Saved"));
   }, () => {
-    const p = project();
-    const r = p.refs.find((x) => x.id === editingRef);
-    if (!r || !confirm(t("Remove {code} from this project's list? Its description stays in the shared list, and problems that mention it keep the code.", { code: r.code }))) return;
-    p.refs = p.refs.filter((x) => x.id !== r.id);
-    commit(["refs", p]); el.refDlg.close(); render(); toast(t("Removed"));
+    const code = editingCode;
+    if (!code) return;
+    if (view === "library" || isStd(code)) {
+      if (!confirm(t("Delete {code} completely? It disappears from the library and from every project. Problems that mention it keep the code.", { code }))) return;
+      const ps = projectsUsing(code);
+      db.library = db.library.filter((e) => e.code !== code);
+      ps.forEach((x) => { x.refs = x.refs.filter((r) => r.code !== code); });
+      commit(["library"], ...ps.map((x) => ["refs", x]));
+    } else {
+      const p = project();
+      if (!confirm(t("Remove {code} from this project's list? Its description stays in the shared list, and problems that mention it keep the code.", { code }))) return;
+      p.refs = p.refs.filter((x) => x.code !== code);
+      commit(["refs", p]);
+    }
+    el.refDlg.close(); render(); toast(t("Removed"));
   });
 
   // Project dialog
@@ -1603,10 +1698,12 @@
   });
   $("#addProjectBtn").addEventListener("click", () => openProject(null));
   $("#guidesNav").addEventListener("click", () => showGuides());
+  $("#libNav").addEventListener("click", () => showLibrary());
   $("#favNav").addEventListener("click", () => showCollection("fav"));
   $("#scopeFilter").addEventListener("click", (ev) => {
     const li = ev.target.closest("li[data-scope]"); if (!li) return;
-    guideScope = li.dataset.scope || null;
+    if (view === "library") libScope = li.dataset.scope || null;
+    else guideScope = li.dataset.scope || null;
     selectedId = null;
     render();
   });
@@ -1616,6 +1713,7 @@
     const b = ev.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-add-project")) openProject(null);
     else if (b.hasAttribute("data-guides")) showGuides();
+    else if (b.hasAttribute("data-lib")) showLibrary();
     else switchProject(b.dataset.project);
   });
   $("#editProjectBtn").addEventListener("click", () => openProject(project()));
@@ -1624,6 +1722,7 @@
     const li = ev.target.closest("li[data-module]"); if (!li) return;
     const m = li.dataset.module || null;
     moduleFilter = moduleFilter === m ? null : m;
+    if (view === "library") view = "project";
     if (view === "project" && tab !== "problems") tab = "problems";
     render();
   });
@@ -1633,6 +1732,7 @@
     const st = li.dataset.status || null;
     statusFilter = statusFilter === st ? null : st;
     tab = "problems"; everywhere = false;
+    if (view === "library") view = "project";
     render();
   });
 
@@ -1695,11 +1795,13 @@
     const used = ev.target.closest("[data-used]");
     if (used) { moduleFilter = null; setTab("problems", used.dataset.used); return; }
     const tr = ev.target.closest("tr[data-ref-id]");
-    if (tr) openRef(project().refs.find((r) => r.id === tr.dataset.refId));
+    if (!tr) return;
+    const id = tr.dataset.refId;
+    openRef(view === "library" ? db.library.find((e) => e.id === id) : projectRefs(project()).find((r) => r.id === id));
   });
 
   $("#newBtn").addEventListener("click", () =>
-    view === "guides" ? openGuide(null) : tab === "problems" ? openProblem(null) : openRef(null));
+    view === "library" ? openRef(null) : view === "guides" ? openGuide(null) : tab === "problems" ? openProblem(null) : openRef(null));
 
   $("#exportBtn").addEventListener("click", () => {
     const clean = JSON.stringify(db, (k, v) =>
@@ -1781,7 +1883,7 @@
     else if (ev.key === "e" && view === "guides" && selectedId) {
       ev.preventDefault(); openGuide(db.guides.find((x) => x.id === selectedId));
     }
-    else if (ev.key === "e" && tab === "problems" && selectedId) {
+    else if (ev.key === "e" && view === "project" && tab === "problems" && selectedId) {
       ev.preventDefault(); openProblem(project().problems.find((x) => x.id === selectedId));
     }
     else if (view === "project" && (ev.key === "1" || ev.key === "2")) { setTab(ev.key === "1" ? "problems" : "refs"); }
@@ -1789,7 +1891,7 @@
     else if (listView() && (ev.key === "ArrowUp" || ev.key === "k")) { ev.preventDefault(); move(-1); }
   });
 
-  const listView = () => view === "guides" || tab === "problems";
+  const listView = () => view === "guides" || (view === "project" && tab === "problems");
 
   function move(d) {
     if (!visible.length) return;

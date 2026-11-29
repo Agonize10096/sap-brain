@@ -158,15 +158,17 @@ window.SapMarkdown = (() => {
   const uncell = (s) => String(s || "").trim().replace(/<br\s*\/?>/gi, "\n").replace(/\\\|/g, "|");
 
   // Project files: "Notes for this project". The shared file (all projects) passes its own title/label.
-  function refsToMarkdown(refs, projectName, notesLabel = "Notes for this project", title) {
+  // withScope: the shared file also says "Standard" (every project) or "Project" (only where it's listed).
+  function refsToMarkdown(refs, projectName, notesLabel = "Notes for this project", title, withScope = false) {
     const rows = [...refs]
       .sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || (KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)) || a.code.localeCompare(b.code))
-      .map((r) => `| ${KIND_NAMES[r.kind] || "Transaction"} | ${cell(r.code)} | ${cell(r.category)} | ${cell(r.description)} | ${cell(r.notes)} |`);
+      .map((r) => `| ${KIND_NAMES[r.kind] || "Transaction"} | ${cell(r.code)} | ${cell(r.category)} | ${cell(r.description)} | ${cell(r.notes)} |` +
+        (withScope ? ` ${r.standard ? "Standard" : "Project"} |` : ""));
     return [
       title || `# Transactions & tables: ${oneLine(projectName)}`,
       "",
-      `| Type | Code | Category | What it's for | ${notesLabel} |`,
-      "|---|---|---|---|---|",
+      `| Type | Code | Category | What it's for | ${notesLabel} |` + (withScope ? " Valid for |" : ""),
+      "|---|---|---|---|---|" + (withScope ? "---|" : ""),
       ...rows,
       "",
     ].join("\n");
@@ -175,7 +177,7 @@ window.SapMarkdown = (() => {
   // Columns are found by their header name, so files with or without "Category" both work.
   function refsFromMarkdown(text) {
     const out = [];
-    let col = { type: 0, code: 1, category: -1, description: 2, notes: 3 };
+    let col = { type: 0, code: 1, category: -1, description: 2, notes: 3, scope: -1 };
     for (const line of String(text || "").split(/\r?\n/)) {
       if (!line.trim().startsWith("|")) continue;
       const cells = line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(uncell);
@@ -185,7 +187,7 @@ window.SapMarkdown = (() => {
         const find = (re, fallback) => { const i = h.findIndex((c) => re.test(c)); return i >= 0 ? i : fallback; };
         col = {
           type: 0, code: find(/^code/, 1), category: find(/^categor/, -1),
-          description: find(/what it/, 2), notes: find(/note/, 3),
+          description: find(/what it/, 2), notes: find(/note/, 3), scope: find(/^(valid|scope|gültig)/, -1),
         };
         continue;
       }
@@ -197,6 +199,7 @@ window.SapMarkdown = (() => {
         category: col.category >= 0 ? cells[col.category] || "" : "",
         description: cells[col.description] || "",
         notes: cells[col.notes] || "",
+        standard: col.scope >= 0 && /^stand/i.test(cells[col.scope] || ""),
       });
     }
     return out;

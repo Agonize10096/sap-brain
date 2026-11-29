@@ -296,7 +296,7 @@ window.SapDrive = (() => {
   // The shared transactions & tables list for all projects: "SAP Brain/Transactions and tables (all projects).md".
   async function saveLibrary(meta, library) {
     const name = "Transactions and tables (all projects).md";
-    const md = SapMarkdown.refsToMarkdown(library, "", "Notes", "# Transactions & tables (all projects)");
+    const md = SapMarkdown.refsToMarkdown(library, "", "Notes", "# Transactions & tables (all projects)", true);
     if (!meta.libraryId) meta.libraryId = (await createFile(name, meta.rootId, "library", md)).id;
     else await updateFile(meta.libraryId, name, md);
   }
