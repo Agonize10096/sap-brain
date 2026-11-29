@@ -680,3 +680,9 @@ body, button, input, select, textarea { font-family: var(--font); }
 .entry-list li.group-head.general { color: var(--muted); }
 .entry-list li.group-head:hover { background: var(--hover); }
 .entry-list li.group-head .count { font-weight: 500; color: var(--muted); margin-left: 4px; }
+
+/* Reports and function modules in Transactions & tables */
+.kind.report { background: #e8f5ec; color: #1d6b37; }
+.kind.fm { background: #f1ebfa; color: #5b3a99; }
+:root[data-theme="dark"] .kind.report { background: #15301f; color: #8fd6a6; }
+:root[data-theme="dark"] .kind.fm { background: #2a2140; color: #c3a8f0; }

@@ -231,9 +231,12 @@
       created: g.created || today(), updated: g.updated || today(),
     };
   }
+  // Kinds of codes in "Transactions & tables", in display order.
+  const REF_KINDS = ["tcode", "table", "report", "fm"];
+  const KIND_LABEL = { tcode: "Transaction", table: "Table", report: "Report", fm: "Function module" };
   function normalizeRef(r) {
     return {
-      id: r.id || uid("r"), kind: r.kind === "table" ? "table" : "tcode",
+      id: r.id || uid("r"), kind: REF_KINDS.includes(r.kind) ? r.kind : "tcode",
       code: String(r.code || "").toUpperCase(), description: r.description || "", notes: r.notes || "",
       category: String(r.category || "").trim(),
     };
@@ -1228,13 +1231,18 @@
       .map((r) => ({ r, s: scoreRef(r, toks) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => groupOf(a.r).localeCompare(groupOf(b.r)) ||
-        (toks.length ? b.s - a.s : (a.r.kind.localeCompare(b.r.kind) || a.r.code.localeCompare(b.r.code))))
+        (toks.length ? b.s - a.s : (REF_KINDS.indexOf(a.r.kind) - REF_KINDS.indexOf(b.r.kind) || a.r.code.localeCompare(b.r.code))))
       .map((x) => x.r);
 
-    const nT = p.refs.filter((r) => r.kind === "tcode").length;
+    const countOf = (k) => p.refs.filter((r) => r.kind === k).length;
+    const COUNT_TEXT = {
+      tcode: ["1 transaction", "{n} transactions"], table: ["1 table", "{n} tables"],
+      report: ["1 report", "{n} reports"], fm: ["1 function module", "{n} function modules"],
+    };
     el.refCount.textContent = query
       ? t("{n} of {total} matching “{q}”", { n: rows.length, total: p.refs.length, q: query })
-      : `${t(nT === 1 ? "1 transaction" : "{n} transactions", { n: nT })} · ${t(p.refs.length - nT === 1 ? "1 table" : "{n} tables", { n: p.refs.length - nT })}`;
+      : REF_KINDS.filter((k) => k === "tcode" || k === "table" || countOf(k))
+          .map((k) => { const n = countOf(k); return t(n === 1 ? COUNT_TEXT[k][0] : COUNT_TEXT[k][1], { n }); }).join(" · ");
 
     if (!rows.length) {
       el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${p.refs.length
@@ -1254,7 +1262,7 @@
         head = `<tr class="group-row"><td colspan="6">${g ? `📂 ${highlight(g, toks)}` : t("Without category")} <span class="count">${count}</span></td></tr>`;
       }
       return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
-        <td><span class="kind ${r.kind}">${t(r.kind === "tcode" ? "Transaction" : "Table")}</span></td>
+        <td><span class="kind ${r.kind}">${t(KIND_LABEL[r.kind])}</span></td>
         <td class="code-cell">${highlight(r.code, toks)}</td>
         <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">${t("Add a description…")}</span>`}</td>
         <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
@@ -1489,7 +1497,7 @@
   function openRef(r, preset = {}) {
     editingRef = r ? r.id : null;
     const f = el.refForm.elements;
-    $("#refDlgTitle").textContent = r ? t("Edit {code}", { code: r.code }) : t("New transaction or table");
+    $("#refDlgTitle").textContent = r ? t("Edit {code}", { code: r.code }) : t("New entry");
     el.refForm.querySelector("[data-delete]").style.visibility = r ? "visible" : "hidden";
     f.kind.value = r?.kind || preset.kind || refKind || "tcode";
     f.code.value = r?.code || preset.code || "";

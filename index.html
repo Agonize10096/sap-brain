@@ -7,7 +7,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=202611281454">
+<link rel="stylesheet" href="styles.css?v=202611291151">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -103,6 +103,8 @@
         <button data-kind="">All</button>
         <button data-kind="tcode">Transactions</button>
         <button data-kind="table">Tables</button>
+        <button data-kind="report">Reports</button>
+        <button data-kind="fm">Function modules</button>
       </div>
       <select id="refCatFilter" class="cat-filter" title="Category" hidden></select>
       <button class="btn primary" id="newBtn">+ New <kbd>N</kbd></button>
@@ -290,7 +292,7 @@
 <dialog id="refDlg" class="small-dlg">
   <form id="refForm" method="dialog">
     <header class="dlg-head">
-      <h2 id="refDlgTitle">New transaction or table</h2>
+      <h2 id="refDlgTitle">New entry</h2>
       <button type="button" class="btn ghost small" data-close>Close</button>
     </header>
     <div class="dlg-body">
@@ -299,10 +301,12 @@
           <select name="kind">
             <option value="tcode">Transaction</option>
             <option value="table">Table</option>
+            <option value="report">Report</option>
+            <option value="fm">Function module</option>
           </select>
         </label>
         <label>Code
-          <input name="code" required placeholder="VKOA / VBRK" class="mono">
+          <input name="code" required placeholder="VKOA / VBRK / RFKKOP00 / BAPI_…" class="mono">
         </label>
       </div>
       <label>Category <small>shared · e.g. Vertragskonto, Billing, Master data</small>
@@ -357,12 +361,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="i18n.js?v=202611281454"></script>
-<script src="config.js?v=202611281454"></script>
-<script src="seed.js?v=202611281454"></script>
-<script src="markdown.js?v=202611281454"></script>
-<script src="format.js?v=202611281454"></script>
-<script src="drive.js?v=202611281454"></script>
-<script src="app.js?v=202611281454"></script>
+<script src="i18n.js?v=202611291151"></script>
+<script src="config.js?v=202611291151"></script>
+<script src="seed.js?v=202611291151"></script>
+<script src="markdown.js?v=202611291151"></script>
+<script src="format.js?v=202611291151"></script>
+<script src="drive.js?v=202611291151"></script>
+<script src="app.js?v=202611291151"></script>
 </body>
 </html>

@@ -18,6 +18,16 @@ window.SapMarkdown = (() => {
     ["code", "Code"],
   ];
   const STEP_FIELDS = ["solution", "steps"];
+  // Types in the Transactions & tables files. Written in English so files stay the same in both languages.
+  const KINDS = ["tcode", "table", "report", "fm"];
+  const KIND_NAMES = { tcode: "Transaction", table: "Table", report: "Report", fm: "Function module" };
+  function kindFromText(s) {
+    const v = String(s || "").trim().toLowerCase();
+    if (/^tab/.test(v)) return "table";
+    if (/^(rep|prog)/.test(v)) return "report";
+    if (/^(func|funk|fb|fm|bapi)/.test(v)) return "fm";
+    return "tcode";
+  }
   const LIST_KEYS = ["modules", "tcodes", "tables", "tags"];
 
   const oneLine = (s) => String(s || "").replace(/\s*\n\s*/g, " ").trim();
@@ -150,8 +160,8 @@ window.SapMarkdown = (() => {
   // Project files: "Notes for this project". The shared file (all projects) passes its own title/label.
   function refsToMarkdown(refs, projectName, notesLabel = "Notes for this project", title) {
     const rows = [...refs]
-      .sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
-      .map((r) => `| ${r.kind === "table" ? "Table" : "Transaction"} | ${cell(r.code)} | ${cell(r.category)} | ${cell(r.description)} | ${cell(r.notes)} |`);
+      .sort((a, b) => (a.category || "~").localeCompare(b.category || "~") || (KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)) || a.code.localeCompare(b.code))
+      .map((r) => `| ${KIND_NAMES[r.kind] || "Transaction"} | ${cell(r.code)} | ${cell(r.category)} | ${cell(r.description)} | ${cell(r.notes)} |`);
     return [
       title || `# Transactions & tables: ${oneLine(projectName)}`,
       "",
@@ -182,7 +192,7 @@ window.SapMarkdown = (() => {
       const code = (cells[col.code] || "").toUpperCase();
       if (!code) continue;
       out.push({
-        kind: /^tab/i.test(cells[col.type]) ? "table" : "tcode",
+        kind: kindFromText(cells[col.type]),
         code,
         category: col.category >= 0 ? cells[col.category] || "" : "",
         description: cells[col.description] || "",
