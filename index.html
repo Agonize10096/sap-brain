@@ -7,7 +7,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=202611291209">
+<link rel="stylesheet" href="styles.css?v=202611291220">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -49,7 +49,7 @@
       <div class="nav-label">Library</div>
       <ul class="filter-list projects">
         <li id="guidesNav"><span class="pname">📘 How-to guides</span><span class="count" id="guidesCount"></span></li>
-        <li id="libNav"><span class="pname">🧾 Transactions &amp; tables</span><span class="count" id="libCount"></span></li>
+        <li id="libNav"><span class="pname">🧾 Glossary</span><span class="count" id="libCount"></span></li>
         <li id="favNav"><span class="pname">⭐ Favorites</span><span class="count" id="favCount"></span></li>
         <li id="recentNav"><span class="pname">🕘 Recently opened</span><span class="count"></span></li>
       </ul>
@@ -92,7 +92,7 @@
       <p id="projectDesc" class="project-desc"></p>
       <div class="tabs" role="tablist">
         <button class="tab" data-tab="problems" role="tab">Solved problems <span id="countProblems" class="tab-count"></span></button>
-        <button class="tab" data-tab="refs" role="tab">Transactions &amp; tables <span id="countRefs" class="tab-count"></span></button>
+        <button class="tab" data-tab="refs" role="tab">Glossary <span id="countRefs" class="tab-count"></span></button>
       </div>
     </header>
 
@@ -135,7 +135,7 @@
       <div class="list-head" id="refCount"></div>
       <table class="ref-table">
         <thead>
-          <tr><th style="width:110px">Type</th><th style="width:170px">Code</th><th>What it's for <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">this project</span></th><th style="width:100px">Used in</th></tr>
+          <tr><th style="width:110px">Type</th><th style="width:170px">Code</th><th>What it's for <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">all projects</span></th><th>Notes <span class="th-hint">this project</span></th></tr>
         </thead>
         <tbody id="refRows"></tbody>
       </table>
@@ -211,7 +211,7 @@
         </div>
         <div class="shots-list"></div>
       </div>
-      <p class="hint">New transactions and tables are added to this project's “Transactions &amp; tables” list automatically, so you can describe them there.</p>
+      <p class="hint">New transactions and tables are added to this project's glossary automatically, so you can describe them there.</p>
     </div>
     <footer class="dlg-foot">
       <button type="button" class="btn danger ghost" data-delete>Delete</button>
@@ -362,12 +362,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="i18n.js?v=202611291209"></script>
-<script src="config.js?v=202611291209"></script>
-<script src="seed.js?v=202611291209"></script>
-<script src="markdown.js?v=202611291209"></script>
-<script src="format.js?v=202611291209"></script>
-<script src="drive.js?v=202611291209"></script>
-<script src="app.js?v=202611291209"></script>
+<script src="i18n.js?v=202611291220"></script>
+<script src="config.js?v=202611291220"></script>
+<script src="seed.js?v=202611291220"></script>
+<script src="markdown.js?v=202611291220"></script>
+<script src="format.js?v=202611291220"></script>
+<script src="drive.js?v=202611291220"></script>
+<script src="app.js?v=202611291220"></script>
 </body>
 </html>

@@ -376,6 +376,10 @@
     const inLib = view === "library" && !inColl;
     document.body.classList.toggle("guides-view", inGuides || inColl || inLib);
     document.body.classList.toggle("lib-view", inLib);
+    // Projects show no module / status filters, so none may stay active there.
+    const inProject = !inGuides && !inColl && !inLib;
+    document.body.classList.toggle("project-view", inProject);
+    if (inProject) { moduleFilter = null; statusFilter = null; }
 
     el.projectList.innerHTML = db.projects.map((x) => `
       <li data-project="${x.id}" class="${!inGuides && !inColl && !inLib && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
@@ -394,7 +398,7 @@
       `<button class="pill ${!inGuides && !inLib && x.id === p.id ? "active" : ""}" data-project="${x.id}">${esc(x.name)}
          <span class="count">${x.problems.length}</span></button>`).join("") +
       `<button class="pill ${inGuides ? "active" : ""}" data-guides>📘 Guides <span class="count">${db.guides.length}</span></button>` +
-      `<button class="pill ${inLib ? "active" : ""}" data-lib>🧾 ${t("Transactions & tables")} <span class="count">${db.library.length}</span></button>` +
+      `<button class="pill ${inLib ? "active" : ""}" data-lib>🧾 ${t("Glossary")} <span class="count">${db.library.length}</span></button>` +
       `<button class="pill add" data-add-project title="${t("Add project")}">+</button>`;
 
     const items = inGuides ? db.guides : p.problems;
@@ -448,9 +452,9 @@
     }
 
     if (inLib) {
-      el.projectName.textContent = t("🧾 Transactions & tables");
+      el.projectName.textContent = t("🧾 Glossary");
       el.projectDesc.textContent = t("Everything from all projects. Standard entries appear in every project, project entries only in their project.");
-      document.title = `${t("Transactions & tables")} · SAP Brain`;
+      document.title = `${t("Glossary")} · SAP Brain`;
       el.problemsView.hidden = true;
       el.refsView.hidden = false;
       el.refKindFilter.hidden = false;
@@ -485,7 +489,7 @@
     el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
     el.search.placeholder = tab === "problems"
       ? t("Search {name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA", { name: p.name })
-      : t("Search transactions & tables in {name}…  e.g. VBRK, “credit”, “posting period”", { name: p.name });
+      : t("Search the glossary of {name}…  e.g. VBRK, “credit”, “posting period”", { name: p.name });
 
     renderMain();
   }
@@ -780,7 +784,7 @@
     }
     const refLines = (codes) => codes.length
       ? codes.map((c) => {
-          return `<div class="ref-line" data-ref="${esc(c)}" title="${t("Open in Transactions & tables")}">
+          return `<div class="ref-line" data-ref="${esc(c)}" title="${t("Open in glossary")}">
                     <span class="chip code">${esc(c)}</span>
                     <span class="ref-desc">${esc(libDesc(c))}</span></div>`;
         }).join("")
@@ -1290,20 +1294,19 @@
           .map((k) => { const n = countOf(k); return t(n === 1 ? COUNT_TEXT[k][0] : COUNT_TEXT[k][1], { n }); }).join(" · ");
 
     if (!rows.length) {
-      el.refRows.innerHTML = `<tr><td colspan="6" class="empty">${source.length
+      el.refRows.innerHTML = `<tr><td colspan="5" class="empty">${source.length
         ? t("Nothing found. Try another keyword.")
         : t("No transactions or tables yet. Press <kbd>N</kbd> to add one.")}</td></tr>`;
       return;
     }
     let lastGroup = null;
     el.refRows.innerHTML = rows.map((r) => {
-      const n = usage(r.code);
       const g = groupOf(r);
       let head = "";
       if (g !== lastGroup) {
         lastGroup = g;
         const count = rows.filter((x) => groupOf(x) === g).length;
-        head = `<tr class="group-row"><td colspan="6">${isStd(r.code) ? "⭐" : "📁"} ${esc(groupLabel(r))} <span class="count">${count}</span></td></tr>`;
+        head = `<tr class="group-row"><td colspan="5">${isStd(r.code) ? "⭐" : "📁"} ${esc(groupLabel(r))} <span class="count">${count}</span></td></tr>`;
       }
       return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
         <td><span class="kind ${r.kind}">${t(KIND_LABEL[r.kind])}</span></td>
@@ -1311,7 +1314,6 @@
         <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">${t("Add a description…")}</span>`}</td>
         <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
         <td class="notes-cell">${inLib ? `<span class="${isStd(r.code) ? "std-tag" : "scope-text"}">${esc(scopeText(r.code))}</span>` : highlight(r.notes, toks)}</td>
-        <td>${n ? (inLib ? `${n} ${t(n === 1 ? "problem" : "problems")}` : `<a class="used-link" data-used="${esc(r.code)}">${n} ${t(n === 1 ? "problem" : "problems")}</a>`) : `<span class="missing">—</span>`}</td>
       </tr>`;
     }).join("");
     if (flashCode) {
@@ -1442,7 +1444,7 @@
     selectedId = q.id;
     commit(["problem", p, q], ...(added ? [["refs", p]] : []), ...(libChanged ? [["library"]] : []), ...removedShotOps());
     el.problemDlg.close(); render();
-    toast(added ? t(added === 1 ? "Saved. 1 new code added to Transactions & tables" : "Saved. {n} new codes added to Transactions & tables", { n: added }) : t("Saved"));
+    toast(added ? t(added === 1 ? "Saved. 1 new code added to the glossary" : "Saved. {n} new codes added to the glossary", { n: added }) : t("Saved"));
   }, () => {
     const p = project();
     const q = p.problems.find((x) => x.id === editingProblem);

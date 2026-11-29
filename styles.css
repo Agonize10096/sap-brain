@@ -694,3 +694,6 @@ body, button, input, select, textarea { font-family: var(--font); }
 .scope-text { color: #556b82; }
 :root[data-theme="dark"] .std-tag { background: #15273f; color: #8cc0ff; }
 :root[data-theme="dark"] .scope-text { color: #9fb0c2; }
+
+/* Projects: no module / status filters in the sidebar */
+.project-view #moduleSection, .project-view #statusSection { display: none; }

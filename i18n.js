@@ -42,7 +42,7 @@ window.SapI18n = (() => {
     // ---------- header, toolbar, list ----------
     "Rename": "Umbenennen",
     "Solved problems": "Gelöste Probleme",
-    "Transactions & tables": "Transaktionen & Tabellen",
+    "Glossary": "Glossar",
     "🔎 Everywhere": "🔎 Überall",
     "Search all projects and how-to guides at once": "Alle Projekte und Anleitungen auf einmal durchsuchen",
     "All": "Alle",
@@ -86,8 +86,8 @@ window.SapI18n = (() => {
     "Screenshots": "Screenshots",
     "Paste with Cmd+V / Ctrl+V, or": "Einfügen mit Cmd+V / Strg+V, oder",
     "Add image": "Bild hinzufügen",
-    "New transactions and tables are added to this project's “Transactions & tables” list automatically, so you can describe them there.":
-      "Neue Transaktionen und Tabellen kommen automatisch in die Liste „Transaktionen & Tabellen“ dieses Projekts – dort kannst du sie beschreiben.",
+    "New transactions and tables are added to this project's glossary automatically, so you can describe them there.":
+      "Neue Transaktionen und Tabellen kommen automatisch ins Glossar dieses Projekts – dort kannst du sie beschreiben.",
     "Delete": "Löschen",
     "Cancel": "Abbrechen",
     "Save": "Speichern",
@@ -109,7 +109,7 @@ window.SapI18n = (() => {
     "Standard (all projects)": "Standard (alle Projekte)",
     "Only for project": "Projektbezogen",
     "Standard: shown in every project": "Standard: in jedem Projekt sichtbar",
-    "🧾 Transactions & tables": "🧾 Transaktionen & Tabellen",
+    "🧾 Glossary": "🧾 Glossar",
     "Everything from all projects. Standard entries appear in every project, project entries only in their project.": "Alle Einträge aus allen Projekten. Standard-Einträge erscheinen in jedem Projekt, projektbezogene nur in ihrem Projekt.",
     "Search all transactions, tables, reports and function modules…": "Alle Transaktionen, Tabellen, Reports und Funktionsbausteine durchsuchen…",
     "{code} is already in the list": "{code} ist schon in der Liste",
@@ -157,8 +157,8 @@ window.SapI18n = (() => {
       "Anleitungen durchsuchen: Stichwort oder Transaktion…  z. B. „Job“, SM36, „wer geändert“",
     "Search {name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA":
       "{name} durchsuchen: Stichwort, Fehlertext, Transaktion oder Tabelle…  z. B. „Faktura nicht gebucht“, VKOA",
-    "Search transactions & tables in {name}…  e.g. VBRK, “credit”, “posting period”":
-      "Transaktionen & Tabellen in {name} durchsuchen…  z. B. VBRK, „Kredit“, „Buchungsperiode“",
+    "Search the glossary of {name}…  e.g. VBRK, “credit”, “posting period”":
+      "Glossar von {name} durchsuchen…  z. B. VBRK, „Kredit“, „Buchungsperiode“",
     "Search ALL projects and how-to guides…  e.g. VKOA, INC-12345, “background job”":
       "ALLE Projekte und Anleitungen durchsuchen…  z. B. VKOA, INC-12345, „Hintergrundjob“",
     "Searching all projects and guides": "Suche in allen Projekten und Anleitungen",
@@ -198,7 +198,7 @@ window.SapI18n = (() => {
     "No problems in this project yet.<br>Press <kbd>N</kbd> to write down the first one.":
       "Noch keine Probleme in diesem Projekt.<br>Drücke <kbd>N</kbd>, um das erste zu erfassen.",
     "Select a problem, or press <kbd>N</kbd> to add one.": "Wähle ein Problem aus oder drücke <kbd>N</kbd>, um eins anzulegen.",
-    "Open in Transactions & tables": "In Transaktionen & Tabellen öffnen",
+    "Open in glossary": "Im Glossar öffnen",
     "Markdown for a ticket or handover": "Markdown für ein Ticket oder eine Übergabe",
     "Copy as ticket note": "Als Ticket-Notiz kopieren",
     "Edit": "Bearbeiten",
@@ -223,8 +223,8 @@ window.SapI18n = (() => {
     "Edit problem": "Problem bearbeiten",
     "New problem in {name}": "Neues Problem in {name}",
     "Saved": "Gespeichert",
-    "Saved. 1 new code added to Transactions & tables": "Gespeichert. 1 neuer Code zu Transaktionen & Tabellen hinzugefügt",
-    "Saved. {n} new codes added to Transactions & tables": "Gespeichert. {n} neue Codes zu Transaktionen & Tabellen hinzugefügt",
+    "Saved. 1 new code added to the glossary": "Gespeichert. 1 neuer Code ins Glossar übernommen",
+    "Saved. {n} new codes added to the glossary": "Gespeichert. {n} neue Codes ins Glossar übernommen",
     "Delete “{title}”?": "„{title}“ löschen?",
     " It goes to the Google Drive bin, where you can restore it for 30 days.": " Es kommt in den Google-Drive-Papierkorb und kann dort 30 Tage lang wiederhergestellt werden.",
     " This can't be undone (unless you exported a backup).": " Das kann nicht rückgängig gemacht werden (außer du hast eine Sicherung exportiert).",
