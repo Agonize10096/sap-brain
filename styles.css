@@ -697,3 +697,4 @@ body, button, input, select, textarea { font-family: var(--font); }
 
 /* Projects: no module / status filters in the sidebar */
 .project-view #moduleSection, .project-view #statusSection { display: none; }
+#moduleSection { display: none !important; }

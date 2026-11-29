@@ -379,7 +379,8 @@
     // Projects show no module / status filters, so none may stay active there.
     const inProject = !inGuides && !inColl && !inLib;
     document.body.classList.toggle("project-view", inProject);
-    if (inProject) { moduleFilter = null; statusFilter = null; }
+    moduleFilter = null;   // the module filter is not shown anywhere any more
+    if (inProject) statusFilter = null;
 
     el.projectList.innerHTML = db.projects.map((x) => `
       <li data-project="${x.id}" class="${!inGuides && !inColl && !inLib && x.id === p.id ? "active" : ""}" title="${esc(x.description)}">
