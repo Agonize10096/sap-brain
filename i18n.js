@@ -107,7 +107,7 @@ window.SapI18n = (() => {
     "Valid for": "Gültig für",
     "Standard = shown in every project": "Standard = in jedem Projekt sichtbar",
     "Standard (all projects)": "Standard (alle Projekte)",
-    "Only for project": "Nur für Projekt",
+    "Only for project": "Projektbezogen",
     "Standard: shown in every project": "Standard: in jedem Projekt sichtbar",
     "🧾 Transactions & tables": "🧾 Transaktionen & Tabellen",
     "Everything from all projects. Standard entries appear in every project, project entries only in their project.": "Alle Einträge aus allen Projekten. Standard-Einträge erscheinen in jedem Projekt, projektbezogene nur in ihrem Projekt.",

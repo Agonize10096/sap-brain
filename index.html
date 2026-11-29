@@ -7,7 +7,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=202611291203">
+<link rel="stylesheet" href="styles.css?v=202611291209">
 </head>
 <body>
 <!-- Sign-in screen (Google Drive mode) -->
@@ -60,7 +60,7 @@
       </div>
 
       <div id="scopeSection" hidden>
-        <div class="nav-label">Project</div>
+        <div class="nav-label" id="scopeLabel">Project</div>
         <ul id="scopeFilter" class="filter-list"></ul>
       </div>
 
@@ -109,7 +109,6 @@
         <button data-kind="report">Reports</button>
         <button data-kind="fm">Function modules</button>
       </div>
-      <select id="refCatFilter" class="cat-filter" title="Category" hidden></select>
       <button class="btn primary" id="newBtn">+ New <kbd>N</kbd></button>
     </div>
 
@@ -312,12 +311,8 @@
           <input name="code" required placeholder="VKOA / VBRK / RFKKOP00 / BAPI_…" class="mono">
         </label>
       </div>
-      <label>Valid for <small>Standard = shown in every project</small>
+      <label>Category <small>Standard = shown in every project</small>
         <select name="scope"></select>
-      </label>
-      <label>Category <small>shared · e.g. Vertragskonto, Billing, Master data</small>
-        <input name="category" list="categoryList" placeholder="Choose or type a new one">
-        <datalist id="categoryList"></datalist>
       </label>
       <p class="hint">“What it's for” and “Notes” are shared: write them once and every project shows them.</p>
       <label>What it's for <small>shared with all projects</small>
@@ -367,12 +362,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="i18n.js?v=202611291203"></script>
-<script src="config.js?v=202611291203"></script>
-<script src="seed.js?v=202611291203"></script>
-<script src="markdown.js?v=202611291203"></script>
-<script src="format.js?v=202611291203"></script>
-<script src="drive.js?v=202611291203"></script>
-<script src="app.js?v=202611291203"></script>
+<script src="i18n.js?v=202611291209"></script>
+<script src="config.js?v=202611291209"></script>
+<script src="seed.js?v=202611291209"></script>
+<script src="markdown.js?v=202611291209"></script>
+<script src="format.js?v=202611291209"></script>
+<script src="drive.js?v=202611291209"></script>
+<script src="app.js?v=202611291209"></script>
 </body>
 </html>

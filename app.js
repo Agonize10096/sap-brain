@@ -292,7 +292,6 @@
   const scopeText = (code) => isStd(code) ? t("Standard")
     : projectsUsing(code).map((p) => p.name).join(", ") || "—";
   const allCategories = () => [...new Set(db.library.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  let refCategory = "";    // category filter in Transactions & tables ("" = all, "-" = without category)
 
   // ---------- helpers ----------
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -408,6 +407,7 @@
         `<li data-module="${esc(m)}" class="${moduleFilter === m ? "active" : ""}"><span>${esc(m)}</span><span class="count">${c}</span></li>`).join("");
 
     $("#scopeSection").hidden = !((inGuides && !inColl) || inLib);
+    $("#scopeLabel").textContent = t(inLib ? "Category" : "Project");
     if (inLib) {
       if (libScope && libScope !== "std" && !db.projects.some((x) => x.id === libScope)) libScope = null;
       const own = (x) => db.library.filter((e) => !e.standard && projectsUsing(e.code).includes(x)).length;
@@ -455,7 +455,6 @@
       el.refsView.hidden = false;
       el.refKindFilter.hidden = false;
       el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
-      $("#refCatFilter").hidden = false;
       el.search.placeholder = t("Search all transactions, tables, reports and function modules…");
       renderMain();
       return;
@@ -484,7 +483,6 @@
     el.refsView.hidden = tab !== "refs";
     el.refKindFilter.hidden = tab !== "refs";
     el.refKindFilter.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.kind === refKind));
-    $("#refCatFilter").hidden = tab !== "refs";
     el.search.placeholder = tab === "problems"
       ? t("Search {name}: keywords, error text, T-code or table…  e.g. “billing not posted”, VKOA", { name: p.name })
       : t("Search transactions & tables in {name}…  e.g. VBRK, “credit”, “posting period”", { name: p.name });
@@ -1268,21 +1266,13 @@
     const toks = tokens(query);
     const probs = inLib ? db.projects.flatMap((x) => x.problems) : p.problems;
     const usage = (code) => probs.filter((q) => [...q.tcodes, ...q.tables].some((c) => c.toUpperCase() === code)).length;
-    $("#refsView thead th:nth-child(5)").innerHTML = inLib ? t("Valid for")
+    $("#refsView thead th:nth-child(5)").innerHTML = inLib ? t("Category")
       : `${t("Notes")} <span class="th-hint">${t("this project")}</span>`;
-    const cats = [...new Set(source.map((r) => libCat(r.code)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    if (refCategory && refCategory !== "-" && !cats.includes(refCategory)) refCategory = "";
-    const catSel = $("#refCatFilter");
-    catSel.innerHTML = `<option value="">${t("All categories")}</option>` +
-      cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
-      `<option value="-">${t("Without category")}</option>`;
-    catSel.value = refCategory;
-
-    // Grouped by category (A–Z, "Without category" last); inside a group by best match or by code.
-    const groupOf = (r) => libCat(r.code) || "\uffff";
+    // Grouped by category: Standard first, then project entries; inside a group by best match or by code.
+    const groupLabel = (r) => isStd(r.code) ? t("Standard") : inLib ? scopeText(r.code) : p.name;
+    const groupOf = (r) => isStd(r.code) ? "\u0000" : groupLabel(r);
     const rows = source
       .filter((r) => !refKind || r.kind === refKind)
-      .filter((r) => !refCategory || (refCategory === "-" ? !libCat(r.code) : libCat(r.code) === refCategory))
       .map((r) => ({ r, s: scoreRef(r, toks) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => groupOf(a.r).localeCompare(groupOf(b.r)) ||
@@ -1305,20 +1295,19 @@
         : t("No transactions or tables yet. Press <kbd>N</kbd> to add one.")}</td></tr>`;
       return;
     }
-    const showGroups = cats.length > 0;
     let lastGroup = null;
     el.refRows.innerHTML = rows.map((r) => {
       const n = usage(r.code);
-      const g = libCat(r.code);
+      const g = groupOf(r);
       let head = "";
-      if (showGroups && g !== lastGroup) {
+      if (g !== lastGroup) {
         lastGroup = g;
-        const count = rows.filter((x) => libCat(x.code) === g).length;
-        head = `<tr class="group-row"><td colspan="6">${g ? `📂 ${highlight(g, toks)}` : t("Without category")} <span class="count">${count}</span></td></tr>`;
+        const count = rows.filter((x) => groupOf(x) === g).length;
+        head = `<tr class="group-row"><td colspan="6">${isStd(r.code) ? "⭐" : "📁"} ${esc(groupLabel(r))} <span class="count">${count}</span></td></tr>`;
       }
       return head + `<tr data-ref-id="${r.id}" class="${r.code === flashCode ? "flash" : ""}">
         <td><span class="kind ${r.kind}">${t(KIND_LABEL[r.kind])}</span></td>
-        <td class="code-cell">${highlight(r.code, toks)}${!inLib && isStd(r.code) ? ` <span class="std-tag" title="${t("Standard: shown in every project")}">${t("Standard")}</span>` : ""}</td>
+        <td class="code-cell">${highlight(r.code, toks)}</td>
         <td>${libDesc(r.code) ? highlight(libDesc(r.code), toks) : `<span class="missing">${t("Add a description…")}</span>`}</td>
         <td class="notes-cell">${highlight(libEntry(r.code)?.notes || "", toks)}</td>
         <td class="notes-cell">${inLib ? `<span class="${isStd(r.code) ? "std-tag" : "scope-text"}">${esc(scopeText(r.code))}</span>` : highlight(r.notes, toks)}</td>
@@ -1568,8 +1557,6 @@
     f.code.value = r?.code || preset.code || "";
     const code = r?.code || preset.code || "";
     f.description.value = libDesc(code);
-    f.category.value = libCat(code);
-    $("#categoryList").innerHTML = allCategories().map((c) => `<option value="${esc(c)}">`).join("");
     f.sharedNotes.value = libEntry(code)?.notes || "";
     f.notes.value = r?.notes || "";
     el.refDlg.showModal();
@@ -1604,7 +1591,7 @@
     if (!lib) { lib = normalizeRef({ kind, code }); db.library.push(lib); }
     Object.assign(lib, {
       kind, description: f.description.value.trim(), notes: f.sharedNotes.value.trim(),
-      category: f.category.value.trim(), standard: scope === "std",
+      standard: scope === "std",
     });
     // The project's own list holds the entry (and its project notes).
     if (target) {
@@ -2029,7 +2016,6 @@
     }
   }
 
-  $("#refCatFilter").addEventListener("change", (ev) => { refCategory = ev.target.value; renderRefs(); });
 
   // ---------- sort dropdown ----------
   const sortSelect = $("#sortSelect");
